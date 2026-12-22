@@ -39,7 +39,7 @@ select,input[type=text],input:not([type]){background:var(--pan2);border:1px soli
 </head>
 <body>
 <header>
-<h1>RETRO-6502 エミュレータ<small>6502 CPU ＋ Apple I ＋ Woz Monitor と同じ書き方のモニター ＋ Microsoft BASIC v1.1 移植版・ブラウザで動作</small></h1>
+<h1>RETRO-6502 エミュレータ<small>6502 CPU ＋ 4 つの機種 ＋ 逆アセンブル付きモニター ＋ Microsoft BASIC v1.1 移植版・ブラウザで動作</small></h1>
 <div class="leds" id="leds" aria-label="フロントパネル：アドレスとデータのランプ"></div>
 </header>
 <main>
@@ -50,6 +50,8 @@ select,input[type=text],input:not([type]){background:var(--pan2);border:1px soli
 @keyframes bell{50%{box-shadow:inset 0 0 40px #000,0 0 0 4px var(--crt)}}
 #scr{margin:0 auto;font:22px/1.12 VT323,monospace;letter-spacing:.2em;color:var(--crt);text-shadow:0 0 4px #2bff6a99;white-space:pre;width:max-content}
 #scr:lang(en){font-variant-ligatures:none}
+#cv{display:block;width:100%;height:auto;margin:0 auto;image-rendering:pixelated}
+[hidden]{display:none!important}
 .cur{background:var(--crt);color:#031;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{background:transparent;color:var(--crt)}}
 #crt:not(:focus) .cur{background:transparent;outline:1px solid var(--crt)}
@@ -71,10 +73,12 @@ select,input[type=text],input:not([type]){background:var(--pan2);border:1px soli
 <button id="reset">リセット</button>
 <select id="speed" aria-label="速度"><option value="real">1 MHz（実機相当）</option><option value="max">最高速</option></select>
 <select id="tspeed" aria-label="画面の速さ"><option value="fast">表示：速い</option><option value="slow">表示：実機（60字/秒）</option></select>
+<select id="snd" aria-label="音" hidden><option value="on">音：入</option><option value="off">音：切</option></select>
+<select id="arrows" aria-label="矢印キー" hidden><option value="cursor">矢印：カーソル</option><option value="joy">矢印：ジョイスティック</option></select>
 <button id="cls">画面消去</button>
 </div>
-<div id="crt" tabindex="0" aria-label="コンソール端末。クリックしてキー入力"><pre id="scr"></pre></div>
-<p class="hint"><span class="h1">画面をクリックするとキーボードで入力できます。</span>モニターは「300.30F」のように打ちます（一覧は「?」）。BASIC は上のメニューで選ぶか、モニターで「D400R」。Backspace は実機と同じく「_」と表示されます。貼り付けもできます。</p>
+<div id="crt" tabindex="0" aria-label="コンソール端末。クリックしてキー入力"><pre id="scr"></pre><canvas id="cv" hidden></canvas></div>
+<p class="hint"><span class="h1">画面をクリックするとキーボードで入力できます。</span><span id="hint2"></span></p>
 <div class="bar"><input id="mline" placeholder="スマホ用：ここに打って送信（最後に Enter が付きます）" autocomplete="off" autocapitalize="characters"><button id="msend">送信</button><button id="mesc">ESC</button><button id="mbrk">Ctrl+C</button></div>
 <div id="st" role="status"></div>
 </section>
@@ -149,7 +153,7 @@ kbd{font:600 13px "IBM Plex Mono",monospace;background:var(--pan2);border:1px so
 <p class="hint">録音と再生のボタンはありません。プログラムが書き始めると自動で録音してテープの最後に足し、読み始めると今の位置から自動で再生します。最後まで行くと、次は先頭から読みます。</p>
 <p class="hint">信号は Apple I のカセットインターフェース（ACI）と同じ方式です。約 800Hz の先頭音のあと、0 を 2000Hz、1 を 1000Hz の 1 周期で表します。実際の時間がかかるので、急ぐときは速度を「最高速」にしてください。</p>
 <h3>使い方</h3>
-<div class="help"><table>
+<div class="help" id="tapehelp"><table>
 <tr><td>BASIC</td><td>SAVE で書く。NEW のあと LOAD で読む（名前は付けません）</td></tr>
 <tr><td>モニター</td><td>C100R と打つと「*」が出ます。続けて 300.3FFW で書く、300.3FFR で読む。終わると「\」が出てモニターに戻ります。読めないと「E」が出ます</td></tr>
 <tr><td>中止</td><td>信号を待っているときに何かキーを押す</td></tr>
@@ -167,55 +171,13 @@ kbd{font:600 13px "IBM Plex Mono",monospace;background:var(--pan2);border:1px so
 <label class="bar"><input type="checkbox" id="romwp" checked> ROM を書き込み禁止</label>
 </div>
 <p id="rommsg" class="hint" role="status"></p>
-<p class="hint">お手持ちの Woz Monitor（256 バイト）を FF00 に置いて使うこともできます。このサイトに原本は含まれていません。FF00 だけを差し替えた場合も、BASIC・カセット・ディスクはそのまま使えます（/ や L S K などの追加命令は内蔵モニターだけの機能です）。</p>
+<p class="hint" id="romnote"></p>
 <h3>組み込みソフトのソース</h3>
 <div class="bar"><button id="srcmon">モニター・DOS・カセット</button><button id="srcbas">Microsoft BASIC 移植版</button></div>
 <p class="hint">アセンブラの画面に読み込みます。どちらも、このページのアセンブラで開くたびに組み立てて ROM に置いています。</p>
 </div>
 <div class="pane help" id="p-help" hidden>
-<h3>はじめに</h3>
-<p>1976 年の Apple I を再現しています。電源を入れるとモニターが「\」を出して待ちます。上のメニューで「BASIC」を選ぶと、BASIC が自動で起動します。画面は 40 桁 24 行、文字は大文字・数字・記号の 64 種類だけです。</p>
-<h3>モニター（Woz Monitor と同じ書き方）</h3>
-<table>
-<tr><td>300</td><td>番地の中身を見る。番地は 16 進数で、空白で区切って並べられます</td></tr>
-<tr><td>300.30F</td><td>範囲を見る。「.31F」だけなら、前の続きから</td></tr>
-<tr><td>300:A9 00 20</td><td>書き込む。次の行を「:」で始めると続きに書きます</td></tr>
-<tr><td>300R</td><td>実行</td></tr>
-</table>
-<h3>追加した命令</h3>
-<table>
-<tr><td>300L / L</td><td>逆アセンブルを 20 行 / 続き</td></tr>
-<tr><td>300S / S</td><td>1 命令だけ実行してレジスタと次の命令を表示 / 続き。SSSS と並べると 4 命令。ROM の中も進めます</td></tr>
-<tr><td>300K / K</td><td>ブレークポイントを置く（4 つまで、RAM だけ）/ 一覧</td></tr>
-<tr><td>300U / U</td><td>ブレークポイントを外す / 全部外す</td></tr>
-<tr><td>G / 300G</td><td>止まった所から続ける / レジスタはそのままで 300 番地から</td></tr>
-<tr><td>X</td><td>レジスタの表示。32:41 のように書き込むと変更できます（$30-31 PC、$32 A、$33 X、$34 Y、$35 P、$36 S）</td></tr>
-<tr><td>?</td><td>命令の一覧</td></tr>
-<tr><td>/CAT</td><td>ファイル一覧。/CAT H1: のようにドライブを指定できます</td></tr>
-<tr><td>/SAVE 名前 300.3FF</td><td>機械語を保存</td></tr>
-<tr><td>/LOAD 名前</td><td>元の番地に読み込む。/RUN 名前 なら続けて実行</td></tr>
-<tr><td>/DEL 名前</td><td>ファイルを消す</td></tr>
-<tr><td>C100R</td><td>カセット（「カセット」タブに説明）</td></tr>
-<tr><td>D400R / 0R</td><td>BASIC を起動 / プログラムを残したまま BASIC に戻る</td></tr>
-</table>
-<p>モニターのブレークポイントは BRK 命令を埋め込む方式です。右の逆アセンブルの行をクリックして置くブレークポイントは、エミュレータ自身が止まります（ROM にも置けます）。</p>
-<h3>Microsoft BASIC v1.1</h3>
-<p>Microsoft が 2025 年に MIT ライセンスで公開した 6502 用 BASIC（1976～78 年）のソースを移植したものです。起動すると MEMORY SIZE? と TERMINAL WIDTH? を聞きます。どちらも Enter だけで構いません。</p>
-<table>
-<tr><td>文</td><td>PRINT(?) INPUT GET LET IF THEN GOTO GOSUB RETURN ON FOR TO STEP NEXT READ DATA RESTORE DIM DEF FN POKE WAIT REM STOP END</td></tr>
-<tr><td>命令</td><td>RUN LIST NEW CLEAR CONT SAVE LOAD CATALOG BYE</td></tr>
-<tr><td>関数</td><td>SGN INT ABS SQR RND SIN COS TAN ATN LOG EXP PEEK FRE POS USR LEN STR$ VAL ASC CHR$ LEFT$ RIGHT$ MID$ TAB( SPC(</td></tr>
-<tr><td>変数</td><td>名前は先頭 2 文字だけ区別。A（実数 9 桁）、A%（整数）、A$（文字列）</td></tr>
-</table>
-<h3>BASIC に追加した命令</h3>
-<table>
-<tr><td>SAVE "名前"</td><td>D1: に保存。"D2:名前" "H1:名前" でドライブを指定。同じ名前があれば上書き</td></tr>
-<tr><td>LOAD "名前"</td><td>読み込む</td></tr>
-<tr><td>SAVE / LOAD</td><td>名前なしならカセット</td></tr>
-<tr><td>CATALOG</td><td>D1: の一覧。CATALOG "H1:" でドライブを指定</td></tr>
-<tr><td>BYE</td><td>モニターへ戻る</td></tr>
-</table>
-<p>打ち間違いは Backspace（「_」と表示され、1 文字消えます）、行ごと取り消すのは「@」、実行の中断は <kbd>Ctrl</kbd>+<kbd>C</kbd>。INPUT の入力待ちは Enter だけで中断します。エラーは 2 文字で出ます：SN 文法、FC 値の範囲外、OV あふれ、OM メモリ不足、US 行がない、BS 添字の範囲外、DD 二重の DIM、/0 ゼロ除算、TM 型違い、LS 文字列が長い、ST 文字列の式が複雑すぎる、OD DATA 不足、NF NEXT だけある、RG RETURN だけある、ID 直接は使えない、CN 続けられない、UF 関数が未定義、IO 入出力。FRE(0) は 32767 を超えると負の数になるので、65536 を足してください（原本のとおり）。</p>
+<div id="mhelp"></div>
 <h3>アセンブラ（MOS 標準表記）</h3>
 <table>
 <tr><td>.ORG $300</td><td>置く番地。*=$300 とも書けます</td></tr>
@@ -227,28 +189,7 @@ kbd{font:600 13px "IBM Plex Mono",monospace;background:var(--pan2);border:1px so
 <tr><td>式</td><td>+ - * / &amp; | ^ と、*（いまの番地）、&lt;（下位）、&gt;（上位）。&lt; と &gt; は式全体にかかり、* と / は + と - より先に計算します。まとめるときは [ ]</td></tr>
 <tr><td>番地の指定</td><td>#$10　$10　$10,X　$10,Y　$1234　$1234,X　$1234,Y　($10,X)　($10),Y　($1234)</td></tr>
 </table>
-<h3>メモリと入出力</h3>
-<table>
-<tr><td>0000-BFFF</td><td>RAM 48KB。$24-$4F はモニターとディスク、$00-$23 と $50-$FF は BASIC、$0200-$027F は入力行が使います</td></tr>
-<tr><td>0300-03FF</td><td>機械語を置くのにおすすめの場所。BASIC も使いません（BASIC のプログラムは 0401 から）</td></tr>
-<tr><td>C000-C1FF</td><td>カセット（ACI 互換）。C000 に触れると出力が反転、C081 で入力を見る</td></tr>
-<tr><td>C7F0-C7F3</td><td>仮想ディスク装置（オリジナル。命令/結果、名前、データ、終わりの印）</td></tr>
-<tr><td>C800-CFFF</td><td>DOS ROM と逆アセンブル用の表</td></tr>
-<tr><td>D010 / D011</td><td>キーボードの文字（最上位ビットは 1）/ 入力があれば最上位ビットが 1</td></tr>
-<tr><td>D012</td><td>画面へ 1 文字。最上位ビットが 1 の間は表示中</td></tr>
-<tr><td>D400-F7FF</td><td>BASIC</td></tr>
-<tr><td>F800-FFFF</td><td>モニター</td></tr>
-</table>
-<h3>プログラムから使える入口（Woz Monitor と同じ番地）</h3>
-<table>
-<tr><td>FFEF ECHO</td><td>A の文字を表示（最上位ビットを 1 にしておく）。A X Y は変わりません</td></tr>
-<tr><td>FFDC PRBYTE</td><td>A を 16 進 2 桁で表示</td></tr>
-<tr><td>FFE5 PRHEX</td><td>A の下 4 ビットを 16 進 1 桁で表示</td></tr>
-<tr><td>FF1F / FF1A</td><td>モニターへ戻る（FF1A は「\」を表示してから）</td></tr>
-</table>
-<h3>これから</h3>
-<p>機種ごとの部分を分けてあり、PET・Apple II・Atari を同じ画面に足していく予定です。</p>
-<p class="hint">このモニターは Woz Monitor と命令の書き方と入口の番地を合わせて一から書いたもので、Apple 社のコードは含みません。Apple 社・Microsoft 社とは関係ありません。CPU は未定義命令も含めて実装し、Klaus Dormann 氏の 6502 機能テストを通過しています。BASIC: Copyright (c) Microsoft Corporation, MIT License。<a href="LICENSES/BASIC-M6502.txt" style="color:var(--acc)">ライセンス全文</a></p>
+<p class="hint">モニターなどのファームウェアは一から書いたもので、各社の ROM は含みません。Apple・Commodore・Atari・Microsoft の各社とは関係ありません。CPU は未定義命令も含めて実装し、Klaus Dormann 氏の 6502 機能テストを通過しています。BASIC: Copyright (c) Microsoft Corporation, MIT License。<a href="LICENSES/BASIC-M6502.txt" style="color:var(--acc)">ライセンス全文</a></p>
 </div>
 </section>
 </div>
@@ -313,14 +254,15 @@ kbd{font:600 13px "IBM Plex Mono",monospace;background:var(--pan2);border:1px so
 </section>
 </div>
 </main>
-<script src="cpu.js?v=1"></script>
-<script src="asm.js?v=1"></script>
-<script src="devices.js?v=1"></script>
-<script src="monitor.js?v=1"></script>
-<script src="basic.js?v=1"></script>
-<script src="machine-apple1.js?v=1"></script>
-<script src="basictool.js?v=1"></script>
-<script src="samples.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script>window.R6502_VER=2</script>
+<script src="cpu.js?v=2"></script>
+<script src="asm.js?v=2"></script>
+<script src="devices.js?v=2"></script>
+<script src="machines.js?v=2"></script>
+<script src="samples.js?v=2"></script>
+<script src="machine-apple1.js?v=2"></script>
+<script src="firmware.js?v=2"></script>
+<script src="basictool.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

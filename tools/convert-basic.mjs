@@ -1,201 +1,18 @@
 // Microsoft の m6502.asm（PDP-10 の MACRO-10 用）を MOS 標準表記に変換し、
-// RETRO-6502 用の入出力（SAVE / LOAD / CATALOG / BYE）を足して basic.js を作る。
+// RETRO-6502 用の入出力（SAVE / LOAD / CATALOG / BYE）などを足す。
 //   git clone https://github.com/microsoft/BASIC-M6502
-//   node tools/convert-basic.mjs BASIC-M6502/m6502.asm basic.js
-// 条件アセンブルは下の CONFIG で解決し、マクロは展開する。元のコメントは残す。
+//   node tools/convert-basic.mjs BASIC-M6502/m6502.asm
+// 機種ごとの設定と追加部分は tools/targets/*.mjs にある。結果は basic-機種.js
+// 条件アセンブルは CONFIG で解決し、マクロは展開する。元のコメントは残す。
 import fs from 'node:fs';
-const [inp,outp]=process.argv.slice(2);
-let src=fs.readFileSync(inp,'latin1').replace(/[\r\f]/g,'').toUpperCase();
-// ---- 設定（REALIO=6 は原本にない番号。RETRO-6502 用に新しく割り当てた） ----
-const CONFIG={REALIO:6,DISKO:1,NULCMD:0,GETCMD:1,ROMSW:1,RORSW:1,LINLEN:39,BUFLEN:120,BUFPAG:2,BUF:512,STKEND:507,
-ROMLOC:0xd400,RAMLOC:0x0400};
-// 機種ごとに変わるのはこの定義だけ（番地はモニターと DOS ROM の入口）
-const EQU=[['ECHO',0xffef,'1文字表示（A の最上位ビットを立てて呼ぶ）'],['KBD',0xd010,'キーボード データ'],['KBDCR',0xd011,'キーボード 状態（最上位ビット=入力あり）'],
-['MONITR',0xff1a,'モニターへ戻る'],['TWRITE',0xc1fa,'カセットへ書く'],['TREAD',0xc1fd,'カセットから読む'],
-['SETNAM',0xc803,'ファイル名を渡す（A=長さ X,Y=番地）'],['DSAVE',0xc806,'ディスクへ書く'],['DLOAD',0xc809,'ディスクから読む'],['DCAT',0xc80c,'ファイル一覧'],['DERR',0xc80f,'エラーの説明を表示'],
-['IOBEG',0x24,'転送の先頭番地（2 バイト）'],['IOEND',0x26,'転送の終わり+1（2 バイト）'],['IOLIM',0x28,'読み込みの上限ページ'],['TYPCNT',0x18,'先行入力の文字数'],['TYPBUF',0x19,'先行入力（11 文字）']];
-// ---- 原本への変更 ----
-const raw=s=>s.trim().split('\n').map(l=>'\x01'+l).join('\n')+'\n';
+const [inp,...only]=process.argv.slice(2);
+const ORIG=fs.readFileSync(inp,'latin1').replace(/[\r\f]/g,'').toUpperCase();
+const MIT='Copyright (c) Microsoft Corporation.  MIT License';
+function convert(T){let src=ORIG;const CONFIG=T.config,EQU=T.equ;
+// \x01 で始まる行は MOS 表記のまま通す
+const raw=s=>s.replace(/^\n+|\s+$/g,'').split('\n').map(l=>'\x01'+l).join('\n')+'\n';
 function patch(name,from,to){const n=src.split(from).length-1;if(n!==1)throw new Error(`変更「${name}」の場所が ${n} か所見つかりました`);src=src.replace(from,()=>to)}
-patch('文の表に CATALOG と BYE','IFN	REALIO-1,<\nIFN	REALIO-3,<\nIFN	REALIO-4,<\n	ADR(511)		;ADDRESS OF LOAD\n	ADR(511)>>>>		;ADDRESS OF SAVE',
-'	ADR(CATLOG-1)		;[RETRO-6502] CATALOG\n	ADR(BYE-1)>		;[RETRO-6502] BYE');
-patch('予約語に CATALOG と BYE','	DCI"SAVE"\n','	DCI"SAVE"\n	DCI"CATALOG"		;[RETRO-6502]\n	DCI"BYE"		;[RETRO-6502]\n');
-patch('IO エラー','	DCE"UF"\n	ERRUF==Q>		;UNDEFINED FUNCTION.','	DCE"UF"\n	ERRUF==Q		;UNDEFINED FUNCTION.\n	DCE"IO"\n	ERRIO==Q>		;[RETRO-6502] INPUT/OUTPUT ERROR.');
-patch('1文字入力','IFE	REALIO-1,<\n	JSR	^O17132>	;1E5A FOR MOS TECH.\n','	JSR	INCHRE		;[RETRO-6502] READ AND ECHO.\n');
-patch('Ctrl-C の検査','STOP:	BCS	STOPC		;MAKE [C]',raw(`
-; [RETRO-6502] キーが押されていて、それが Ctrl-C なら STOP へ流れ込む
-ISCNTC  LDA KBDCR
-        BPL ISCRTS
-        LDA KBD
-        AND #$7F
-        CMP #3
-        BEQ CTRLC
-        LDX TYPCNT      ;ほかのキーは先行入力として 11 文字までためる
-        CPX #11
-        BCS ISCRTS
-        STA TYPBUF,X
-        INC TYPCNT
-        RTS
-CTRLC   LDA #0
-        STA TYPCNT
-        CMP #0          ;C=1 Z=1 にする`)+'STOP:	BCS	STOPC		;MAKE [C]');
-patch('LOAD と SAVE','PAGE\nSUBTTL	RUN,GOTO,GOSUB,RETURN.',raw(`
-;
-; ===== RETRO-6502 の入出力（オリジナル。ここだけが機種に依存する） =====
-;
-; --- 端末 ---
-OUTCH   CMP #10         ;改行は CR だけで行う
-        BEQ OUTCHX
-        PHA
-        ORA #$80
-        JSR ECHO
-        PLA
-OUTCHX  RTS
-;GET 文用の1文字入力。Ctrl-C なら戻り番地 2 つを捨てて BREAK にする
-CZGETL  JSR RDCHR
-        CMP #3
-        BNE OUTCHX
-        PLA
-        PLA
-        PLA
-        PLA
-        SEC
-        JMP STPEND
-RDCHR   LDA TYPCNT      ;1文字入力（表示なし）。先行入力があればそれから
-        BNE RDTYP
-RDCHR1  LDA KBDCR
-        BPL RDCHR1
-        LDA KBD
-        AND #$7F
-        RTS
-RDTYP   DEC TYPCNT
-        LDA TYPBUF
-        PHA
-        TXA
-        PHA
-        LDX #0          ;前に詰める
-RDTYP1  LDA TYPBUF+1,X
-        STA TYPBUF,X
-        INX
-        CPX #10
-        BNE RDTYP1
-        PLA
-        TAX
-        PLA
-        RTS
-; --- D400R の行き先 ---
-COLD    LDA #0
-        STA TYPCNT
-        JMP INIT
-INCHRE  JSR RDCHR      ;1文字入力（表示あり）
-        CMP #32
-        BCC OUTCHX
-        BCS OUTCH
-;
-; --- SAVE [名前] ：名前がなければカセット ---
-SAVE    BEQ TSAVE
-        JSR FILNAM
-        JSR PRGRNG
-        LDA #'B'
-        JSR DSAVE
-        BCS IOERR
-        RTS
-; --- LOAD [名前] ---
-LOAD    BNE DLOADB
-        JMP TLOAD
-DLOADB  JSR FILNAM
-        JSR PRGRNG
-        LDA MEMSIZ+1
-        STA IOLIM
-        LDA #'B'
-        JSR DLOAD
-        BCS IOERR
-LODEND  LDA IOEND
-        STA VARTAB
-        LDA IOEND+1
-        STA VARTAB+1
-        JSR RUNC        ;変数を消し
-        JSR LNKPRG      ;行のつながりを直す
-        JMP READY
-; --- CATALOG [ドライブ] ---
-CATLOG  BNE CATNAM
-        LDA #0          ;省略時は D1:
-        JSR SETNAM
-        JMP CATDO
-CATNAM  JSR FILNAM
-CATDO   JSR DCAT
-        BCS IOERR
-        LDA #0
-        STA TRMPOS
-        RTS
-; --- BYE ：モニターへ戻る。0R で BASIC に復帰 ---
-BYE     BNE BYERTS
-        JMP MONITR
-BYERTS  RTS
-IOERR   JSR DERR
-IOERR2  LDX #ERRIO
-        JMP ERROR
-; 文字列の式を読んでファイル名として渡す
-FILNAM  JSR FRMEVL
-        JSR FRESTR
-        LDX INDEX
-        LDY INDEX+1
-        JMP SETNAM
-; 転送範囲 = プログラム全体
-PRGRNG  LDA TXTTAB
-        STA IOBEG
-        LDA TXTTAB+1
-        STA IOBEG+1
-        LDA VARTAB
-        STA IOEND
-        LDA VARTAB+1
-        STA IOEND+1
-        RTS
-; カセット：長さ 2 バイトの記録と、プログラム本体の記録を続けて書く
-TSAVE   SEC
-        LDA VARTAB
-        SBC TXTTAB
-        STA LINNUM
-        LDA VARTAB+1
-        SBC TXTTAB+1
-        STA LINNUM+1
-        JSR LENRNG
-        LDX #24         ;先頭の音は約 4 秒
-        JSR TWRITE
-        JSR PRGRNG
-        LDX #12         ;約 2 秒
-        JMP TWRITE
-TLOAD   JSR LENRNG
-        JSR TREAD
-        BCS IOERR2
-        LDA TXTTAB
-        STA IOBEG
-        ADC LINNUM      ;TREAD は C=0 で戻る
-        STA IOEND
-        LDA TXTTAB+1
-        STA IOBEG+1
-        ADC LINNUM+1
-        STA IOEND+1
-        BCS IOERR2      ;長さがおかしい
-        CMP MEMSIZ+1
-        BCS IOERR2
-        JSR TREAD
-        BCS TLBAD
-        JMP LODEND
-TLBAD   JSR SCRTCH      ;途中で失敗したら NEW の状態にする
-        JMP IOERR2
-LENRNG  LDA #LINNUM
-        STA IOBEG
-        LDA #LINNUM+2
-        STA IOEND
-        LDA #0
-        STA IOBEG+1
-        STA IOEND+1
-        RTS
-;`)+'PAGE\nSUBTTL	RUN,GOTO,GOSUB,RETURN.');
-patch('起動メッセージ','IFE	REALIO-5,<DT"STM BASIC V1.1">','IFE	REALIO-6,<DT"RETRO-6502 BASIC V1.1">	;[RETRO-6502]');
-patch('ゼロページの空き','IFE	REALIO-4,<ORG	80>	;ROOM FOR APPLE PAGE 0 STUFF.','	ORG	80		;[RETRO-6502] $24-$4F はモニターと DOS が使う');
-patch('起動の入口','	ORG	ROMLOC\n','	ORG	ROMLOC\n	JMP	COLD		;[RETRO-6502] D400R で起動\n');
+T.patches(patch,raw);
 // ---- MACRO-10 の式 ----
 const consts=new Map(Object.entries(CONFIG)),assigned=new Map();let radix=10;
 function tok(s){const t=[];let i=0;while(i<s.length){const r=s.slice(i);let m;
@@ -278,7 +95,7 @@ let m=/^[ \t]*/.exec(t.slice(p,p+80));let s=p+m[0].length;const rest=t.slice(s,s
 if(!label&&(m=/^([A-Z$%][A-Z0-9$]*):{1,2}!?/.exec(rest))){label=m[1].slice(0,6);p=s+m[0].length;continue}
 if(m=/^IF([A-Z0-9]+)/.exec(rest)){const k=m[1];let lt=t.indexOf('<',s),cond;
 if(k==='E'||k==='N'){const c=/^IF[EN]\s+/.exec(rest);let q=s+c[0].length,d=0,b=q;for(;;b++){if(t[b]==='<')d++;else if(t[b]==='>')d--;else if(t[b]===','&&d===0)break}
-const v=known(t.slice(q,b));cond=k==='E'?v===0:v!==0;lt=t.indexOf('<',b)}else cond=false;
+const v=known(t.slice(q,b));cond=k==='E'?v===0:v!==0;lt=t.indexOf('<',b)}else cond=k==='2';
 const e=match(lt);t=t.slice(0,p)+(cond?t.slice(lt+1,e):'')+t.slice(e+1);
 if(!label&&/^[ \t]*(;[^\n]*)?\n/.test(t.slice(p,p+200))&&!cond){const nl=t.indexOf('\n',p);p=nl+1}else if(!label&&cond&&t[p]==='\n')p++;continue}
 if(m=/^REPEAT\s+([^,]+),</.exec(rest)){const n=known(m[1]),lt=s+m[0].length-1,e=match(lt),b=t.slice(lt+1,e);const inl=!b.includes('\n');t=t.slice(0,p)+Array(n).fill('\t'+b.trim()).join('\n')+t.slice(e+1);continue}
@@ -294,7 +111,7 @@ try{stmt(label,body,com)}catch(er){er.message+='  行: '+line;throw er}
 label=''}
 // ---- 前書き ----
 const head=`; ============================================================
-; BASIC M6502 8K VER 1.1 BY MICRO-SOFT  -- RETRO-6502 移植版
+; BASIC M6502 8K VER 1.1 BY MICRO-SOFT  -- RETRO-6502 ${T.name} 用移植版
 ;   原本: https://github.com/microsoft/BASIC-M6502  (m6502.asm)
 ;   Copyright (c) Microsoft Corporation.  MIT License
 ;   原本は PDP-10 の MACRO-10 用。tools/convert-basic.mjs で MOS 標準表記に
@@ -307,10 +124,10 @@ ${EQU.map(([n,v,c])=>`${n.padEnd(8)}= $${v.toString(16).toUpperCase().padStart(v
 ; --- 構成 ---
 ${Object.entries(CONFIG).filter(([n])=>!['REALIO'].includes(n)).map(([n,v])=>`${n.padEnd(8)}= ${v>255?'$'+v.toString(16).toUpperCase().padStart(4,'0'):v}`).join('\n')}
 ;`;
-const text=head+'\n'+out.join('\n').replace(/\n(;?\s*\n){3,}/g,'\n;\n').trimEnd()+'\n      .END ROMLOC\n';
-if(/[`\\]|\$\{/.test(text))console.error('注意: エスケープが必要な文字があります');
-fs.writeFileSync(outp,`// Microsoft BASIC for 6502 v1.1 (MIT License, Copyright (c) Microsoft Corporation) の移植版
+const text=head+'\n'+out.join('\n').replace(/\n(;?\s*\n){3,}/g,'\n;\n').trimEnd()+'\n        .END ROMLOC\n';
+fs.writeFileSync(new URL('../basic-'+T.id+'.js',import.meta.url),`// Microsoft BASIC for 6502 v1.1 (MIT License, Copyright (c) Microsoft Corporation) の ${T.name} 用移植版
 // tools/convert-basic.mjs が m6502.asm から作ったファイルです。直接編集しないでください。
 const BASIC_SRC=String.raw\`${text.replace(/`/g,"'")}\`;
 `);
-console.log('行数',text.split('\n').length);
+console.log(T.id,'行数',text.split('\n').length)}
+for(const f of fs.readdirSync(new URL('targets/',import.meta.url)).sort()){const T=(await import('./targets/'+f)).default;if(!only.length||only.includes(T.id))convert(T)}

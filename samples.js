@@ -1,5 +1,5 @@
 // サンプルプログラム
-const SAMPLES=[
+const SAMPLES_APPLE1=[
 {name:'ハローワールド',file:'HELLO',src:`; ハローワールド：モニターの ECHO ($FFEF) で文字を出す
 ; アセンブル後、モニターで  300R  と打つと実行
 ECHO    = $FFEF         ;A の文字を表示 (最上位ビットは 1 にする)
@@ -413,6 +413,8 @@ const BASIC_SAMPLES=[
 150 IF V<=15 THEN PRINT "ROUGH, BUT YOU ARE ALIVE.":END
 160 PRINT "YOU MADE A NEW CRATER."
 `},
+];
+const BASIC_APPLE1=[...BASIC_SAMPLES,
 {name:'MAZE（迷路もよう）',file:'MAZE',src:`10 REM RANDOM MAZE PATTERN
 20 FOR I=1 TO 760
 30 PRINT CHR$(47+45*INT(RND(1)*2));

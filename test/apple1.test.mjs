@@ -69,7 +69,7 @@ m.paste('NEW\r10 GOTO 10\rRUN\r');m.run(3e6);m.key(3);m.run();has('Ctrl-C',m.tak
 m.type('NEW\r10 GET A$:PRINT "<";A$;">":GOTO 10\rRUN\r');m.key(65);m.run();has('GET',m.take(),'<A>');m.key(3);m.run();has('GET 中の Ctrl-C',m.take(),'BREAK IN  10');has('CONT',m.type('CONT\r'),'');m.key(66);m.run();has('CONT 後の GET',m.take(),'<B>');m.key(3);m.run();m.take();
 m.paste('NEW\r10 FOR I=1 TO 300:NEXT:INPUT A$:PRINT "[";A$;"]"\rRUN\r');m.run(2.2e6);for(const c of'AB1\r')m.key(c.charCodeAt(0)),m.cpu.cycles;m.run();has('先行入力',m.take(),'[AB1]');
 m.type('NEW\r10 GET A$\r');
-has('BYE と復帰',m.type('BYE\r0R\rLIST\r'),'\\','10 GET A$');
+has('BYE と復帰',m.type('BYE\rQ\rLIST\r'),'\\','10 GET A$');
 // ---- ディスクの中身 ----
 {const v=m.disk.vol.D2;v.format(8);const free=v.free();let i=0,e;const d=new Uint8Array(5000).map((_,i)=>i*7);while(!(e=v.write('F'+i,'T',0,d)))i++;ok('いっぱいまで書く ('+i+' 個, エラー '+e+')',e===2&&i>20);ok('読み戻し',v.read('F'+(i-1)).data.every((x,j)=>x===d[j]));for(let k=0;k<i;k+=2)v.del('F'+k);const big=new Uint8Array(60000).map((_,i)=>i*13);ok('すき間に書く',v.write('BIG','T',0,big)===0&&v.read('BIG').data.every((x,j)=>x===big[j]));for(const f of v.list())v.del(f.name);ok('全部消すと空きが戻る',v.free()===free)}
 console.log(bad?bad+' 件失敗':'すべて成功');process.exitCode=bad?1:0;

@@ -1,194 +1,28 @@
-// モニター・DOS・カセット ROM のソース（ページを開くたびにアセンブルして ROM に置く）
-const MONITOR_SRC=(()=>{
+// どの機種でも使うファームウェアの部品：逆アセンブル用の表・DOS・モニター本体（オリジナル）
+// 機種側 (machine-*.js) が番地の定義、1 行入力 MRDLN、1 文字表示 ECHO、16 進表示 PRBYTE、入口 ESC GETLIN、BASIC へ戻る MWARM を用意する
+const FW=(()=>{
 // 逆アセンブル用の表は命令表 (cpu.js) から作る
 const MO=['imp','acc','imm','zp','zpx','zpy','izx','izy','rel','abs','abx','aby','ind'];
 const names=['???'];const mi=OPS6502.map(o=>{if(o.ill)return 0;let i=names.indexOf(o.m);if(i<0)i=names.push(o.m)-1;return i});
 const by=a=>{const r=[];for(let i=0;i<a.length;i+=16)r.push('        .BYTE '+a.slice(i,i+16).join(','));return r.join('\n')};
 const col=k=>by(names.map(n=>n.charCodeAt(k)+128));
-return String.raw`;==============================================================
-; RETRO-6502 MONITOR V1.0 for APPLE I
-;   Woz Monitor と同じ書き方で使えるオリジナルモニター。
-;   Apple 社・Steve Wozniak 氏のコードは含みません（書き下ろし）。
-;   FF1A FF1F FFDC FFE5 FFEF の入口番地だけを原本に合わせてあります。
-;
-;   300        番地の中身を見る      300.30F   範囲を見る
-;   300:A9 00  書き込む              300R      実行
-;   300L  逆アセンブル   300S  1命令実行   300K  ブレーク設定
-;   300U  解除           X  レジスタ      G  続きから実行
-;   ?  説明              /CAT /LOAD /SAVE /RUN /DEL  ディスク
-;==============================================================
-KBD     = $D010         ;キーボード データ
-KBDCR   = $D011         ;キーボード 状態 (BIT7=入力あり)
-DSP     = $D012         ;画面 (BIT7=1 の間は表示中)
-DSPCR   = $D013
-TAPOUT  = $C000         ;触れるとカセット出力が反転
-TAPIN   = $C081         ;カセット入力で値が変わる
-DKCMD   = $C7F0         ;ディスク 命令(書) / 結果(読, 0=成功)
-DKPAR   = $C7F1         ;ディスク ファイル名を 1 文字ずつ
-DKDAT   = $C7F2         ;ディスク データ
-DKEOF   = $C7F3         ;ディスク BIT7=1 でデータ終わり
-IN      = $0200         ;入力行
-;--- ゼロページ ($24-$4F。BASIC はここを使わない) ---
-XAM     = $24           ;見ている番地 / 転送の先頭
-ST      = $26           ;書き込む番地 / 転送の終わり+1
-VAL     = $28           ;打たれた 16 進数
-YSAV    = $2A
-MODE    = $2B
-NAMP    = $2A           ;ファイル名の番地 (DOS)
-MAGIC   = $2C           ;初期化済みの印
-ADRF    = $2E           ;この行で番地が打たれたか
-BYT     = $2E
-CNT     = $2F
-SPC     = $30           ;--- 保存したレジスタ ---
-SA      = $32
-SX      = $33
-SY      = $34
-SP      = $35
-SS      = $36
-BPL_    = $37           ;ブレークポイント 4 個 (下位・上位・元の命令)
-BPH_    = $3B
-BPO_    = $3F
-BPON    = $43           ;$A5 なら BRK を埋め込み中
-XQ      = $44           ;1命令実行の作業場所 (9)
-LEN     = $4D
-FMT     = $4E
-OPC     = $4F
-;
-;==============================================================
-; カセット ROM  (ACI と同じ信号・同じ使い方。C100R で起動)
-;   300.3FFW 書く   300.3FFR 読む
-;   信号: 約 800Hz の先頭音、短い同期、0=2000Hz 1=1000Hz の 1 周期
-;==============================================================
-        .ORG $C100
-ACI     LDA #'*'+$80
-        JSR ECHO
-        LDY #$FF
-AKEY    INY
-AKEY1   LDA KBDCR
-        BPL AKEY1
-        LDA KBD
-        STA IN,Y
-        JSR ECHO
-        CMP #$8D
-        BNE AKEY
-        LDY #0
-AITEM   LDA IN,Y
-        CMP #$8D
-        BEQ AEXIT
-        JSR HEXV        ;数なら VAL に入る
-        BCS ACMD
-        JSR SHIFTV      ;1 つ前の値を先頭番地に
-        JMP AITEM
-ACMD    STY YSAV
-        CMP #'W'+$80
-        BEQ AWR
-        CMP #'R'+$80
-        BNE ANEXT
-        JSR INCST
-        JSR TREAD
-        BCS AERR
-ANEXT   LDY YSAV
-        INY
-        BNE AITEM
-AWR     JSR INCST
-        LDX #62         ;先頭音 約 10 秒
-        JSR TWRITE
-        JMP ANEXT
-AERR    LDA #'E'+$80
-        JSR ECHO
-AEXIT   JMP ESC
-; XAM から ST の手前までを書く。X = 先頭音の長さ (1 = 0.16 秒)
-TWRITE  LDY #0
-TWH     LDA #123        ;先頭音 半周期 625us
-        JSR HALF
-        DEY
-        BNE TWH
-        DEX
-        BNE TWH
-        LDA #36         ;同期 200us + 250us
-        JSR HALF
-        LDA #46
-        JSR HALF
-TWB     LDY #0
-        LDA (XAM),Y
-        STA BYT
-        LDX #8
-TW1     ASL BYT         ;最上位ビットから
-        LDA #45         ;0: 250us x 2
-        BCC TW2
-        LDA #96         ;1: 500us x 2
-TW2     PHA
-        JSR HALF
-        PLA
-        JSR HALF
-        DEX
-        BNE TW1
-        JSR INCXAM
-        BCC TWB
-        LDA #46
-HALF    SEC             ;A x 5 サイクル待って反転
-HALF1   SBC #1
-        BNE HALF1
-        BIT TAPOUT
-        RTS
-; XAM から ST の手前まで読む。C=1 なら失敗かキーで中止
-TREAD   LDX #0
-TR1     JSR RHALF
-        BCC TR2
-        LDX #0          ;信号がない。キーが押されたら中止
-        BIT KBDCR
-        BPL TR1
-        LDA KBD
-TRFAIL  SEC
-        RTS
-TR2     CMP #30         ;長い = 先頭音
-        BCC TR3
-        INX
-        BNE TR1
-        DEX
-        BNE TR1
-TR3     CPX #64         ;十分に続いた後の短い音 = 同期
-        LDX #0
-        BCC TR1
-        JSR RHALF
-        BCS TRFAIL
-TRB     LDX #8
-TRB1    JSR RHALF
-        BCS TRFAIL
-        STA LEN
-        JSR RHALF
-        BCS TRFAIL
-        ADC LEN         ;1 周期の長さで 0 と 1 を見分ける
-        CMP #52
-        ROL BYT
-        DEX
-        BNE TRB1
-        LDY #0
-        LDA BYT
-        STA (XAM),Y
-        JSR INCXAM
-        BCC TRB
-        CLC
-        RTS
-RHALF   LDY #0          ;入力が変わるまでの長さ → A (x14 サイクル)
-RH1     INY
-        BEQ TRFAIL
-        LDA TAPIN
-        CMP CNT
-        BEQ RH1
-        STA CNT
-        TYA
-        CLC
-        RTS
-        .ORG $C1FA
-        JMP TWRITE      ;C1FA
-        JMP TREAD       ;C1FD
-;
-;==============================================================
-; DOS ROM
-;==============================================================
-        .ORG $C800
-        JMP DOSCMD      ;C800 モニターの / 命令
+return{
+tables:String.raw`; 命令コード → 名前の番号
+MNTAB
+${by(mi)}
+; 命令コード → 書き方の番号
+MDTAB
+${by(OPS6502.map(o=>o.ill?0:MO.indexOf(o.mode)))}
+; 名前の 1・2・3 文字目
+MN1
+${col(0)}
+MN2
+${col(1)}
+MN3
+${col(2)}
+`,
+// c.top: 読み込みの上限ページ
+dos:c=>String.raw`        JMP DOSCMD      ;C800 モニターの / 命令
         JMP SETNAM      ;C803 ファイル名を渡す
         JMP DSAVE       ;C806 書く
         JMP DLOAD       ;C809 読む
@@ -384,7 +218,7 @@ DCRUN   JSR DCGET
         LDA NAMP+1
         STA XAM+1
         JMP RUN
-DCGET   LDA #$C0        ;$C000 の手前まで
+DCGET   LDA #${c.top}        ;読み込みの上限ページ
         STA VAL
         LDA #0
         JMP DLOAD
@@ -394,30 +228,9 @@ SKIPSP  LDA IN,Y
         INY
         BNE SKIPSP
 SKPX    RTS
-;
-;==============================================================
-; 逆アセンブル用の表
-;==============================================================
-        .ORG $CA00
-; 命令コード → 名前の番号
-MNTAB
-${by(mi)}
-; 命令コード → 書き方の番号
-MDTAB
-${by(OPS6502.map(o=>o.ill?0:MO.indexOf(o.mode)))}
-; 名前の 1・2・3 文字目
-MN1
-${col(0)}
-MN2
-${col(1)}
-MN3
-${col(2)}
-;
-;==============================================================
-; モニター本体
-;==============================================================
-        .ORG $F800
-; 最初の 1 回だけ作業場所を整える
+`,
+// c.help: ? で出す文
+monitor:c=>String.raw`; 最初の 1 回だけ作業場所を整える
 INITMN  LDA #$FF
         STA SS
         LDA MAGIC
@@ -426,9 +239,14 @@ INITMN  LDA #$FF
         LDA MAGIC+1
         CMP #$02
         BEQ INIX
-INI1    LDX #$1F        ;$30-$4F を 0 に
+INI1    LDX #12         ;ブレークポイントの表
         LDA #0
-INI2    STA SPC,X
+        STA SPC
+        STA SPC+1
+        STA SA
+        STA SX
+        STA SY
+INI2    STA BPL_,X
         DEX
         BPL INI2
         LDA #$65
@@ -444,25 +262,7 @@ INIX    RTS
 GETLN   JSR BPREST
         LDA #$8D
         JSR ECHO
-        LDY #0
-RDKEY   LDA KBDCR
-        BPL RDKEY
-        LDA KBD
-        CMP #'_'+$80    ;1 文字消す
-        BEQ RUBOUT
-        CMP #$9B        ;ESC
-        BEQ BAD
-        STA IN,Y
-        JSR ECHO
-        CMP #$8D
-        BEQ PARSE
-        INY
-        BPL RDKEY
-BAD     JMP ESC
-RUBOUT  JSR ECHO
-        DEY
-        BPL RDKEY
-        BMI GETLN
+        JSR MRDLN       ;機種ごとの 1 行入力
 ;--- 行を左から順に処理 ---
 PARSE   LDY #0
         STY MODE
@@ -537,18 +337,24 @@ CMD2    LDA CMDHI,X
         LDA CMDLO,X
         PHA
         RTS
-CMDCH   .BYTE 'R'+$80,'L'+$80,'S'+$80,'K'+$80,'U'+$80,'X'+$80,'G'+$80,'?'+$80,'/'+$80
+CMDCH   .BYTE 'R'+$80,'L'+$80,'S'+$80,'K'+$80,'U'+$80,'X'+$80,'G'+$80,'?'+$80,'/'+$80,'Q'+$80
 CMDEND
-CMDLO   .BYTE <RUN-1,<LIST-1,<STEP-1,<SETBP-1,<CLRBP-1,<REGS-1,<GO-1,<HELP-1,<DOSCMD-1
-CMDHI   .BYTE >RUN-1,>LIST-1,>STEP-1,>SETBP-1,>CLRBP-1,>REGS-1,>GO-1,>HELP-1,>DOSCMD-1
+CMDLO   .BYTE <RUN-1,<LIST-1,<STEP-1,<SETBP-1,<CLRBP-1,<REGS-1,<GO-1,<HELP-1,<DOSCMD-1,<QUIT-1
+CMDHI   .BYTE >RUN-1,>LIST-1,>STEP-1,>SETBP-1,>CLRBP-1,>REGS-1,>GO-1,>HELP-1,>DOSCMD-1,>QUIT-1
 NEXT    LDY YSAV
         INY
         JMP ITEM
 ;--- R 実行 ---
 RUN     LDX #$FF
         TXS
+        LDA #>GETLIN-1  ;RTS で終わればモニターへ戻る
+        PHA
+        LDA #<GETLIN-1
+        PHA
         JSR BPSET
         JMP (XAM)
+;--- Q BASIC へ ---
+QUIT    JMP MWARM
 ;--- L 逆アセンブル 20 行 ---
 LIST    LDA #20
         STA CNT
@@ -676,14 +482,7 @@ SHOW1   LDA REGNAM,X
         STA XAM+1
         JMP DISONE
 REGNAM  .BYTE 'A'+$80,'X'+$80,'Y'+$80,'P'+$80,'S'+$80
-;--- BRK / IRQ ---
-IRQ     STA SA
-        PLA
-        PHA
-        AND #$10
-        BNE BREAK
-        LDA SA          ;IRQ は使っていないので戻るだけ
-        RTI
+;--- BRK。A は SA へ、スタックは P PCL PCH の状態で来る ---
 BREAK   STX SX
         STY SY
         PLA
@@ -1048,58 +847,7 @@ HELP1   LDA HLPTXT,X
         INX
         BNE HELP1
 HELP2   JMP NEXT
-HLPTXT  .BYTE 13,'300.30F DUMP     300:A9 00 STORE'
-        .BYTE 13,'300R RUN  300L LIST  300S STEP'
-        .BYTE 13,'300K BREAK  U CLEAR  X REGS  G GO'
-        .BYTE 13,'/CAT /LOAD N /SAVE N 300.3FF /RUN N'
-        .BYTE 13,'D400R BASIC  0R RETURN  C100R TAPE',0
-;
-;==============================================================
-; 入口とベクタ
-;==============================================================
-        .ORG $FF00
-RESET   CLD
-        LDX #$FF
-        TXS
-        LDA #$7F        ;PIA: 画面 7 ビット出力
-        STA DSP
-        LDA #$A7
-        STA KBDCR
-        STA DSPCR
-        JSR INITMN
-        JMP ESC
-        .ORG $FF1A
-ESC     LDA #'\'+$80    ;FF1A 「\」を出して入力待ちへ
-        JSR ECHO
-GETLIN  JMP GETLN       ;FF1F 入力待ち
-; 1 文字表示。A X Y を変えない
-ECHO1   BIT DSP         ;前の文字の表示が終わるまで待つ
-        BMI ECHO1
-        STA DSP
-        RTS
-; A を 16 進 2 桁で表示。X Y を変えない
-PRBYT1  PHA
-        LSR A
-        LSR A
-        LSR A
-        LSR A
-        JSR PRHEX1
-        PLA
-PRHEX1  AND #$0F
-        CMP #10
-        BCC PRH2
-        ADC #6
-PRH2    ADC #'0'+$80
-        JMP ECHO
-        .ORG $FFDC
-PRBYTE  JMP PRBYT1      ;FFDC
-        .ORG $FFE5
-PRHEX   JMP PRHEX1      ;FFE5
-        .ORG $FFEF
-ECHO    JMP ECHO1       ;FFEF
-        .ORG $FFFA
-        .WORD RESET     ;NMI
-        .WORD RESET     ;RESET
-        .WORD IRQ       ;IRQ / BRK
-        .END RESET
-`})();
+HLPTXT
+${c.help.map(l=>"        .BYTE 13,'"+l+"'").join('\n')}
+        .BYTE 0
+`}})();

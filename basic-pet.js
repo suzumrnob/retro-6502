@@ -1,7 +1,7 @@
-// Microsoft BASIC for 6502 v1.1 (MIT License, Copyright (c) Microsoft Corporation) の移植版
+// Microsoft BASIC for 6502 v1.1 (MIT License, Copyright (c) Microsoft Corporation) の PET 2001 用移植版
 // tools/convert-basic.mjs が m6502.asm から作ったファイルです。直接編集しないでください。
 const BASIC_SRC=String.raw`; ============================================================
-; BASIC M6502 8K VER 1.1 BY MICRO-SOFT  -- RETRO-6502 移植版
+; BASIC M6502 8K VER 1.1 BY MICRO-SOFT  -- RETRO-6502 PET 2001 用移植版
 ;   原本: https://github.com/microsoft/BASIC-M6502  (m6502.asm)
 ;   Copyright (c) Microsoft Corporation.  MIT License
 ;   原本は PDP-10 の MACRO-10 用。tools/convert-basic.mjs で MOS 標準表記に
@@ -9,36 +9,10 @@ const BASIC_SRC=String.raw`; ===================================================
 ; ============================================================
 ;
 ; --- 機種に依存する番地 ---
-ECHO    = $FFEF         ;1文字表示（A の最上位ビットを立てて呼ぶ）
-KBD     = $D010         ;キーボード データ
-KBDCR   = $D011         ;キーボード 状態（最上位ビット=入力あり）
-MONITR  = $FF1A         ;モニターへ戻る
-TWRITE  = $C1FA         ;カセットへ書く
-TREAD   = $C1FD         ;カセットから読む
-SETNAM  = $C803         ;ファイル名を渡す（A=長さ X,Y=番地）
-DSAVE   = $C806         ;ディスクへ書く
-DLOAD   = $C809         ;ディスクから読む
-DCAT    = $C80C         ;ファイル一覧
-DERR    = $C80F         ;エラーの説明を表示
-IOBEG   = $24           ;転送の先頭番地（2 バイト）
-IOEND   = $26           ;転送の終わり+1（2 バイト）
-IOLIM   = $28           ;読み込みの上限ページ
-TYPCNT  = $18           ;先行入力の文字数
-TYPBUF  = $19           ;先行入力（11 文字）
+
 ;
 ; --- 構成 ---
-DISKO   = 1
-NULCMD  = 0
-GETCMD  = 1
-ROMSW   = 1
-RORSW   = 1
-LINLEN  = 39
-BUFLEN  = 120
-BUFPAG  = 2
-BUF     = $0200
-STKEND  = $01FB
-ROMLOC  = $D400
-RAMLOC  = $0400
+LNGERR  = 1
 ;
 
 
@@ -54,13 +28,46 @@ RAMLOC  = $0400
 ;0=PDP-10 SIMULATING 6502
 INTPRC  = 1              ;INTEGER ARRAYS.
 ADDPRC  = 1              ;FOR ADDITIONAL PRECISION.
-LNGERR  = 0              ;LONG ERROR MESSAGES.
-TIME    = 0              ;CAPABILITY TO SET AND READ A CLK.
-EXTIO   = 0              ;EXTERNAL I/O.
-CLMWID  = $0E           
+;
 LONGI   = 1              ;LONG INITIALIZATION SWITCH.
-
+;
 KIMROM  = 0             
+
+DISKO   = 1             
+RAMLOC  = $0400         
+ROMLOC  = $C000         
+NULCMD  = 0             
+
+LINLEN  = $28           
+BUFLEN  = $51           
+CQOPEN  = $FFC0         
+CQCLOS  = $FFC3         
+CQOIN   = $FFC6          ;OPEN CHANNEL FOR INPUT
+CQOOUT  = $FFC9          ;FILL FOR COMMO.
+CQCCHN  = $FFCC         
+CQINCH  = $FFCF          ;INCHR'S CALL TO GET A CHARACTER
+OUTCH   = $FFD2         
+CQLOAD  = $FFD5         
+CQSAVE  = $FFD8         
+CQVERF  = $FFDB         
+CQSYS   = $FFDE         
+ISCNTC  = $FFE1         
+CZGETL  = $FFE4          ;CALL POINT FOR "GET"
+CQCALL  = $FFE7          ;CLOSE ALL CHANNELS
+CQTIMR  = $8D           
+BUFPAG  = 2             
+BUF     = $0200         
+STKEND  = $01FB         
+CQSTAT  = $96           
+CQHTIM  = $E844         
+EXTIO   = 1             
+TIME    = 1             
+GETCMD  = 1             
+CLMWID  = $0A           
+PI      = $FF            ;VALUE OF PI CHARACTER FOR COMMODORE.
+ROMSW   = 1             
+RORSW   = 1             
+TRMPOS  = $C6           
 
 ;
 ; ===== INTRODUCTION AND COMPILATION PARAMETERS. =====
@@ -585,16 +592,6 @@ CONTW   = $0F            ;CHARACTER TO SUPPRESS OUTPUT.
 ;
 ; ===== PAGE ZERO. =====
 ;
-START   JMP INIT        ;INITIALIZE - SETUP CERTAIN LOCATIONS
-;AND DELETE FUNCTIONS IF NOT NEEDED,
-;AND CHANGE THIS TO "JMP READY"
-;IN CASE USER RESTARTS AT LOC ZERO.
-RDYJSR  JMP INIT        ;CHANGED TO "JMP STROUT" BY "INIT"
-;TO HANDLE ERRORS.
-ADRAYI  .WORD AYINT     ;STORE HERE THE ADDR OF THE
-;ROUTINE TO TURN THE FAC INTO A
-;TWO BYTE SIGNED INTEGER IN [Y,A]
-ADRGAY  .WORD GIVAYF    ;STORE HERE THE ADDR OF THE
 ;ROUTINE TO CONVERT [Y,A] TO A FLOATING
 ;POINT NUMBER IN THE FAC.
 USRPOK  JMP FCERR       ;SET UP ORIG BY INIT.
@@ -640,10 +637,9 @@ CNTWFL  .RES 1          ;SUPPRESS OUTPUT FLAG.
 ;RESET BY "INPUT", READY AND ERRORS.
 ;COMPLEMENTED BY INPUT OF ^O.
 
-        .ORG $50        ;[RETRO-6502] $24-$4F はモニターと DOS が使う
 ; --- RAM DEALING WITH TERMINAL HANDLING ---:
-TRMPOS  .RES 1          ;POSITION OF TERMINAL CARRIAGE.
-LINWID  .BYTE $27       ;LENGTH OF LINE (WIDTH).
+CHANNL  .RES 1          ;HOLDS CHANNEL NUMBER.
+LINWID  .BYTE $28       ;LENGTH OF LINE (WIDTH).
 NCMWID  .BYTE NCMPOS    ;POSITION BEYOND WHICH THERE ARE
 ;NO MORE FIELDS.
 LINNUM  .BYTE 0         ;LOCATION TO STORE LINE NUMBER BEFORE BUF
@@ -838,13 +834,13 @@ FBUFFR  .RES $10        ;BUFFER FOR "FOUT".
 ; ===== DISPATCH TABLES, RESERVED WORDS, AND ERROR TEXTS. =====
 ;
 
-        .ORG $D400
-        JMP COLD        ;[RETRO-6502] D400R で起動
+        .ORG $C000
 
 STMDSP  .WORD END-1
         .WORD FOR-1
         .WORD NEXT-1
         .WORD DATA-1
+        .WORD INPUTN-1
         .WORD INPUT-1
         .WORD DIM-1
         .WORD READ-1
@@ -859,16 +855,20 @@ STMDSP  .WORD END-1
         .WORD STOP-1
         .WORD ONGOTO-1
         .WORD FNWAIT-1
-        .WORD LOAD-1
-        .WORD SAVE-1
-        .WORD CATLOG-1  ;[RETRO-6502] CATALOG
-        .WORD BYE-1     ;[RETRO-6502] BYE
+        .WORD $FFD4
+        .WORD $FFD7
+        .WORD $FFDA
         .WORD DEF-1
         .WORD POKE-1
+        .WORD PRINTN-1
         .WORD PRINT-1
         .WORD CONT-1
         .WORD LIST-1
         .WORD CLEAR-1
+        .WORD CMD-1
+        .WORD $FFDD
+        .WORD $FFBF
+        .WORD $FFC2
         .WORD GET-1     ;FILL W/ GET ADDR.
         .WORD SCRATH-1
 
@@ -927,73 +927,78 @@ FORTK   = $81
         .BYTE 'NEX','T'+$80
         .BYTE 'DAT','A'+$80
 DATATK  = $83           
+        .BYTE 'INPUT','#'+$80
         .BYTE 'INPU','T'+$80
         .BYTE 'DI','M'+$80
         .BYTE 'REA','D'+$80
         .BYTE 'LE','T'+$80
         .BYTE 'GOT','O'+$80
-GOTOTK  = $88           
+GOTOTK  = $89           
         .BYTE 'RU','N'+$80
         .BYTE 'I','F'+$80
         .BYTE 'RESTOR','E'+$80
         .BYTE 'GOSU','B'+$80
-GOSUTK  = $8C           
+GOSUTK  = $8D           
         .BYTE 'RETUR','N'+$80
         .BYTE 'RE','M'+$80
-REMTK   = $8E           
+REMTK   = $8F           
         .BYTE 'STO','P'+$80
         .BYTE 'O','N'+$80
         .BYTE 'WAI','T'+$80
         .BYTE 'LOA','D'+$80
         .BYTE 'SAV','E'+$80
-        .BYTE 'CATALO','G'+$80 ;[RETRO-6502]
-        .BYTE 'BY','E'+$80 ;[RETRO-6502]
+        .BYTE 'VERIF','Y'+$80
         .BYTE 'DE','F'+$80
         .BYTE 'POK','E'+$80
+        .BYTE 'PRINT','#'+$80
         .BYTE 'PRIN','T'+$80
-PRINTK  = $98           
+PRINTK  = $99           
         .BYTE 'CON','T'+$80
         .BYTE 'LIS','T'+$80
-        .BYTE 'CLEA','R'+$80
+        .BYTE 'CL','R'+$80
+        .BYTE 'CM','D'+$80
+        .BYTE 'SY','S'+$80
+        .BYTE 'OPE','N'+$80
+        .BYTE 'CLOS','E'+$80
         .BYTE 'GE','T'+$80
         .BYTE 'NE','W'+$80
-SCRATK  = $9D           
+SCRATK  = $A2           
 ; END OF COMMAND LIST.
         .BYTE $54
         .BYTE $41
         .BYTE $42
         .BYTE $A8
-TABTK   = $9E           
+TABTK   = $A3           
         .BYTE 'T','O'+$80
-TOTK    = $9F           
+TOTK    = $A4           
         .BYTE 'F','N'+$80
-FNTK    = $A0           
+FNTK    = $A5           
         .BYTE $53
         .BYTE $50
         .BYTE $43
         .BYTE $A8       ;MACRO DOESNT LIKE ('S IN ARGUMENTS.
-SPCTK   = $A1           
+SPCTK   = $A6           
         .BYTE 'THE','N'+$80
-THENTK  = $A2           
+THENTK  = $A7           
         .BYTE 'NO','T'+$80
-NOTTK   = $A3           
+NOTTK   = $A8           
         .BYTE 'STE','P'+$80
-STEPTK  = $A4           
+STEPTK  = $A9           
         .BYTE '+'+$80
-PLUSTK  = $A5           
+PLUSTK  = $AA           
         .BYTE '-'+$80
-MINUTK  = $A6           
+MINUTK  = $AB           
         .BYTE '*'+$80
         .BYTE '/'+$80
         .BYTE '^'+$80
         .BYTE 'AN','D'+$80
         .BYTE 'O','R'+$80
         .BYTE $BE       ;A GREATER THAN SIGN
-GREATK  = $AC           
+GREATK  = $B1           
         .BYTE '='+$80
-EQULTK  = $AD           
+EQULTK  = $B2           
         .BYTE $BC
-LESSTK  = $AE           
+LESSTK  = $B3           
 ;
 ; NOTE DANGER OF ONE RESERVED WORD BEING A PART
 ; OF ANOTHER:
@@ -1004,7 +1009,7 @@ LESSTK  = $AE
 ; ANOTHER EXAMPLE: IF T OR Q THEN ... "TO" IS CRUNCHED
 ;
         .BYTE 'SG','N'+$80
-ONEFUN  = $AF           
+ONEFUN  = $B4           
         .BYTE 'IN','T'+$80
         .BYTE 'AB','S'+$80
         .BYTE 'US','R'+$80
@@ -1024,51 +1029,55 @@ ONEFUN  = $AF
         .BYTE 'VA','L'+$80
         .BYTE 'AS','C'+$80
         .BYTE 'CHR','$'+$80
-LASNUM  = $C2            ;NUMBER OF LAST FUNCTION
+LASNUM  = $C7            ;NUMBER OF LAST FUNCTION
 ;THAT TAKES ONE ARG
         .BYTE 'LEFT','$'+$80
         .BYTE 'RIGHT','$'+$80
         .BYTE 'MID','$'+$80
         .BYTE 'G','O'+$80
-GOTK    = $C6           
+GOTK    = $CB           
         .BYTE 0         ;MARKS END OF RESERVED WORD LIST
 
-ERRTAB  .BYTE 'N','F'+$80
-ERRNF   = 0              ;NEXT WITHOUT FOR.
-        .BYTE 'S','N'+$80
-ERRSN   = 2              ;SYNTAX
-        .BYTE 'R','G'+$80
-ERRRG   = 4              ;RETURN WITHOUT GOSUB.
-        .BYTE 'O','D'+$80
-ERROD   = 6              ;OUT OF DATA.
-        .BYTE 'F','C'+$80
-ERRFC   = 8              ;ILLEGAL QUANTITY.
-        .BYTE 'O','V'+$80
-ERROV   = $0A            ;OVERFLOW.
-        .BYTE 'O','M'+$80
-ERROM   = $0C            ;OUT OF MEMORY.
-        .BYTE 'U','S'+$80
-ERRUS   = $0E            ;UNDEFINED STATEMENT.
-        .BYTE 'B','S'+$80
-ERRBS   = $10            ;BAD SUBSCRIPT.
-        .BYTE 'D','D'+$80
-ERRDD   = $12            ;REDIMENSIONED ARRAY.
-        .BYTE '/','0'+$80
-ERRDV0  = $14            ;DIVISION BY ZERO.
-        .BYTE 'I','D'+$80
-ERRID   = $16            ;ILLEGAL DIRECT.
-        .BYTE 'T','M'+$80
-ERRTM   = $18            ;TYPE MISMATCH.
-        .BYTE 'L','S'+$80
-ERRLS   = $1A            ;STRING TOO LONG.
-        .BYTE 'S','T'+$80
-ERRST   = $1C            ;STRING FORMULA TOO COMPLEX.
-        .BYTE 'C','N'+$80
-ERRCN   = $1E            ;CAN'T CONTINUE.
-        .BYTE 'U','F'+$80
-ERRUF   = $20            ;UNDEFINED FUNCTION.
-        .BYTE 'I','O'+$80
-ERRIO   = $22            ;[RETRO-6502] INPUT/OUTPUT ERROR.
+
+; NOTE: THIS ERROR COUNT TECHNIQUE WILL NOT WORK IF THERE ARE MORE
+; THAN 256 CHARACTERS OF ERROR MESSAGES
+ERRTAB  .BYTE 'NEXT WITHOUT FO','R'+$80
+ERRNF   = 0             
+        .BYTE 'SYNTA','X'+$80
+ERRSN   = $10           
+        .BYTE 'RETURN WITHOUT GOSU','B'+$80
+ERRRG   = $16           
+        .BYTE 'OUT OF DAT','A'+$80
+ERROD   = $2A           
+        .BYTE 'ILLEGAL QUANTIT','Y'+$80
+ERRFC   = $35           
+        .BYTE 'OVERFLO','W'+$80
+ERROV   = $45           
+        .BYTE 'OUT OF MEMOR','Y'+$80
+ERROM   = $4D           
+        .BYTE 'UNDEF''D STATEMEN','T'+$80
+ERRUS   = $5A           
+        .BYTE 'BAD SUBSCRIP','T'+$80
+ERRBS   = $6B           
+        .BYTE 'REDIM''D ARRA','Y'+$80
+ERRDD   = $78           
+        .BYTE 'DIVISION BY ZER','O'+$80
+ERRDV0  = $85           
+        .BYTE 'ILLEGAL DIREC','T'+$80
+ERRID   = $95           
+        .BYTE 'TYPE MISMATC','H'+$80
+ERRTM   = $A3           
+        .BYTE 'STRING TOO LON','G'+$80
+ERRLS   = $B0           
+        .BYTE 'FILE DAT','A'+$80
+ERRBD   = $BF           
+        .BYTE 'FORMULA TOO COMPLE','X'+$80
+ERRST   = $C8           
+        .BYTE 'CAN''T CONTINU','E'+$80
+ERRCN   = $DB           
+        .BYTE 'UNDEF''D FUNCTIO','N'+$80
+ERRUF   = $E9           
+
 ;
 ; NEEDED FOR MESSAGES IN ALL VERSIONS.
 ;
@@ -1077,7 +1086,7 @@ ERR     .BYTE ' ERROR'
 INTXT   .BYTE ' IN '
         .BYTE 0
 REDDY   .BYTE 13,10
-        .BYTE 'OK'
+        .BYTE 'READY.'
         .BYTE 13,10
         .BYTE 0
 BRKTXT  .BYTE 13,10
@@ -1240,15 +1249,23 @@ REARTS  RTS
 ;
 ; ===== ERROR HANDLER, READY, TERMINAL INPUT, COMPACTIFY, NEW, REINIT. =====
 ;
-OMERR   LDX #$0C
+OMERR   LDX #$4D
 ERROR
         LSR CNTWFL      ;FORCE OUTPUT.
+        LDA CHANNL      ;CLOSE NON-TERMINAL CHANNEL.
+        BEQ ERRCRD
+        JSR $FFCC       ;CLOSE IT.
+        LDA #0
+        STA CHANNL
 ERRCRD  JSR CRDO        ;OUTPUT CRLF.
         JSR OUTQST      ;PRINT A QUESTION MARK
-        LDA ERRTAB,X    ;GET FIRST CHR OF ERR MSG.
+GETERR  LDA ERRTAB,X
+        PHA
+        AND #$7F        ;GET RID OF HIGH BIT.
         JSR OUTDO       ;OUTPUT IT.
-        LDA ERRTAB+1,X  ;GET SECOND CHR.
-        JSR OUTDO       ;OUTPUT IT.
+        INX
+        PLA             ;LAST CHAR OF MESSAGE?
+        BPL GETERR      ;NO. GO GET NEXT AND OUTPUT IT.
 TYPERR  JSR STKINI      ;RESET THE STACK AND FLAGS.
         LDA #<ERR       ;GET PNTR TO " ERROR".
         LDY #>ERR
@@ -1261,7 +1278,7 @@ READY
         LSR CNTWFL      ;TURN OUTPUT BACK ON IF SUPRESSED
         LDA #<REDDY     ;SAY "OK".
         LDY #>REDDY
-        JSR RDYJSR      ;OR GO TO INIT IF INIT ERROR.
+        JSR STROUT      ;NO INIT ERRORS POSSIBLE.
 MAIN    JSR INLIN       ;GET A LINE FROM TERMINAL.
         STX TXTPTR
         STY TXTPTR+1
@@ -1393,41 +1410,20 @@ LNKRTS  RTS
 ; IS TYPED. CONTROL-G WILL BE TYPED FOR EACH EXTRA CHARACTER.
 ; THE ROUTINE IS ENTERED AT INLIN.
 ;
-LINLIN                  ;ECHO IT.
-        DEX             ;BACKARROW SO BACKUP PNTR AND
-        BPL INLINC      ;GET ANOTHER IF COUNT IS POSITIVE.
-INLINN                  ;PRINT THE @ OR A SECOND BACKARROW
-;IF THERE WERE TOO MANY.
-        JSR CRDO
 INLIN   LDX #0
 INLINC  JSR INCHR       ;GET A CHARACTER.
-        CMP #7          ;IS IT BOB ALBRECHT RINGING THE BELL
-;FOR SCHOOL KIDS?
-        BEQ GOODCH
         CMP #$0D        ;CARRIAGE RETURN?
         BEQ FININ1      ;YES, FINISH UP.
-        CMP #$20        ;CHECK FOR FUNNY CHARACTERS.
-        BCC INLINC
-        CMP #$7D        ;IS IT TILDA OR DELETE?
-        BCS INLINC      ;BIG BAD ONES TOO.
-        CMP #'@'        ;LINE DELETE?
-        BEQ INLINN      ;YES.
-        CMP #'_'        ;CHARACTER DELETE?
-        BEQ LINLIN      ;YES.
 GOODCH
-        CPX #$77        ;LEAVE ROOM FOR NULL.
-;COMMO ASSURES US NEVER MORE THAN BUFLEN.
-        BCS OUTBEL
         STA $0200,X
         INX
         BNE INLINC
-OUTBEL  LDA #7
-        JSR OUTDO       ;ECHO IT.
-        BNE INLINC      ;CYCLE ALWAYS.
 FININ1  JMP FININL      ;GO TO FININL FAR, FAR AWAY.
 INCHR
-        JSR INCHRE      ;[RETRO-6502] READ AND ECHO.
+        JSR $FFCF       ;FOR COMMODORE.
 
+        LDY CHANNL      ;CNT-O HAS NO EFFECT IF NOT FROM TERM.
+        BNE INCRTS
         CMP #$0F        ;SUPPRESS OUTPUT CHARACTER (^W).
         BNE INCRTS      ;NO, RETURN.
         PHA
@@ -1453,6 +1449,11 @@ CRUNCH  LDX TXTPTR      ;SET SOURCE POINTER.
         LDY #4          ;SET DESTINATION OFFSET.
         STY DORES       ;ALLOW CRUNCHING.
 KLOOP   LDA $0200,X
+        BPL CMPSPC      ;GO LOOK AT SPACES.
+        CMP #$FF        ;PI??
+        BEQ STUFFH      ;GO SAVE IT.
+        INX             ;SKIP NO PRINTING.
+        BNE KLOOP       ;ALWAYS GOES.
 CMPSPC  CMP #' '        ;IS IT A SPACE TO SAVE?
         BEQ STUFFH      ;YES, GO SAVE IT.
         STA ENDCHR      ;IF IT'S A QUOTE, THIS WILL
@@ -1463,7 +1464,7 @@ CMPSPC  CMP #' '        ;IS IT A SPACE TO SAVE?
         BVS STUFFH      ;NO CRUNCH, JUST STORE.
         CMP #'?'        ;A QMARK?
         BNE KLOOP1
-        LDA #$98        ;YES, STUFF A "PRINT" TOKEN.
+        LDA #$99        ;YES, STUFF A "PRINT" TOKEN.
         BNE STUFFH      ;ALWAYS GO TO STUFFH.
 KLOOP1  CMP #'0'        ;SKIP NUMERICS.
         BCC MUSTCR
@@ -1497,7 +1498,7 @@ STUFFH  INX
         BNE NODATT      ;NO, SEE IF IT IS REM TOKEN.
 COLIS   STA DORES       ;SETUP FLAG.
 NODATT  SEC             ;PREP TO SBCQ
-        SBC #$54        ;REM ONLY STOPS ON NULL.
+        SBC #$55        ;REM ONLY STOPS ON NULL.
         BNE KLOOP       ;NO, CONTINUE CRUNCHING.
         STA ENDCHR      ;REM STOPS ONLY ON NULL, NOT : OR ".
 STR1    LDA $0200,X
@@ -1597,6 +1598,7 @@ CLEARC  LDA MEMSIZ      ;FREE UP STRING SPACE.
         LDY MEMSIZ+1
         STA FRETOP
         STY FRETOP+1
+        JSR $FFE7       ;CLOSE ALL OPEN FILES.
         LDA VARTAB      ;LIBERATE THE
         LDY VARTAB+1
         STA ARYTAB      ;VARIABLES AND
@@ -1640,13 +1642,13 @@ STXTPT  CLC
 
 LIST    BCC GOLST       ;IT IS A DIGIT.
         BEQ GOLST       ;IT IS A TERMINATOR.
-        CMP #$A6        ;DASH PRECEDING?
+        CMP #$AB        ;DASH PRECEDING?
         BNE STKRTS      ;NO, SO SYNTAX ERROR.
 GOLST   JSR LINGET      ;GET LINE NUMBER INTO NUMLIN.
         JSR FNDLIN      ;FIND LINE .GE. [NUMLIN].
         JSR CHRGOT      ;GET LAST CHARACTER.
         BEQ LSTEND      ;IF END OF LINE, # IS THE END.
-        CMP #$A6        ;DASH?
+        CMP #$AB        ;DASH?
         BNE FLNRTS      ;IF NOT, SYNTAX ERROR.
         JSR CHRGET      ;GET NEXT CHAR.
         JSR LINGET      ;GET END #.
@@ -1660,9 +1662,10 @@ LSTEND  PLA
         STA LINNUM
         STA LINNUM+1    ;MAKE IT HUGE.
 LIST4   LDY #1
+        STY DORES
         LDA (LOWTR),Y   ;IS LINK ZERO?
         BEQ GRODY       ;YES, GO TO READY.
-        JSR ISCNTC      ;LISTEN FOR CONT-C.
+        JSR $FFE1       ;LISTEN FOR CONT-C.
         JSR CRDO        ;PRINT CRLF TO START WITH.
         INY
         LDA (LOWTR),Y
@@ -1680,6 +1683,11 @@ TYPLIN  STY LSTPNT
 PRIT4   LDY LSTPNT      ;GET POINTER TO LINE BACK.
         AND #$7F
 PLOOP   JSR OUTDO       ;PRINT CHAR.
+        CMP #$22
+        BNE PLOOP1
+        LDA DORES       ;IF QUOTE, COMPLEMENT FLAG.
+        EOR #$FF
+        STA DORES
 PLOOP1  INY
         BEQ GRODY       ;IF WE HAVE PRINTED 256 CHARACTERS
 ;THE PROGRAM MUST BE MISFORMATED IN
@@ -1698,6 +1706,10 @@ PLOOP1  INY
 GRODY   JMP READY
 ;IS IT A TOKEN?
 QPLOP   BPL PLOOP       ;NO, HEAD FOR PRINTER.
+        CMP #$FF
+        BEQ PLOOP
+        BIT DORES       ;INSIDE QUOTE MARKS?
+        BMI PLOOP       ;YES, JUST TYPE THE CHARACTER.
         SEC
         SBC #$7F        ;GET RID OF SIGN BIT AND ADD 1.
         TAX             ;MAKE IT A COUNTER.
@@ -1762,7 +1774,7 @@ NOTOL   PLA             ;GET RID OF NEWSTT RETURN ADDRESS
         PHA
         LDA CURLIN
         PHA
-        LDA #$9F        ;"TO" IS NECESSARY.
+        LDA #$A4        ;"TO" IS NECESSARY.
         JSR SYNCHR
         JSR CHKNUM      ;VALUE MUST BE A NUMBER.
         JSR FRMNUM      ;GET UPPER VALUE INTO FAC.
@@ -1779,7 +1791,7 @@ LDFONE  LDA #<FONE      ;PUT 1.0 INTO FAC.
         LDY #>FONE
         JSR MOVFM
         JSR CHRGOT
-        CMP #$A4        ;A STEP IS GIVEN?
+        CMP #$A9        ;A STEP IS GIVEN?
         BNE ONEON       ;NO. ASSUME 1.0.
         JSR CHRGET      ;YES. ADVANCE POINTER.
         JSR FRMNUM      ;READ THE STEP.
@@ -1802,7 +1814,7 @@ NXTCON  LDA #$81        ;PUT A FORTK ONTO STACK.
 ; IT CAN MERELY DO A RTS WHEN IT IS DONE.
 ;
 NEWSTT
-        JSR ISCNTC      ;LISTEN FOR CONTROL-C.
+        JSR $FFE1       ;LISTEN FOR CONTROL-C.
         LDA TXTPTR      ;LOOK AT CURRENT CHARACTER.
         LDY TXTPTR+1
         CPY #2          ;SEE IF IT WAS DIRECT BY CHECK FOR BUF'S PAGE NUMBER
@@ -1838,7 +1850,7 @@ GONE3   BEQ ISCRTS      ;IF TERMINATOR, TRY AGAIN.
 ;WILL CAUSE A SYNTAX ERROR LIKE THEY SHOULD
 GONE2   SBC #$80        ;" ON ... GOTO AND GOSUB" COME HERE.
         BCC GLET
-        CMP #$1E
+        CMP #$23
         BCS SNERRX      ;SOME RES'D WORD BUT NOT
 ;A STATEMENT RES'D WORD.
         ASL A           ;MULTIPLY BY TWO.
@@ -1852,10 +1864,10 @@ GLET    JMP LET         ;MUST BE A LET
 MORSTS  CMP #':'
         BEQ GONE        ;IF A ":" CONTINUE STATEMENT
 SNERR1  JMP SNERR       ;NEITHER 0 OR ":" SO SYNTAX ERROR
-SNERRX  CMP #$46
+SNERRX  CMP #$4B
         BNE SNERR1
         JSR CHRGET      ;READ IN THE CHARACTER AFTER "GO "
-        LDA #$9F
+        LDA #$A4
         JSR SYNCHR
         JMP GOTO
 ;
@@ -1873,22 +1885,6 @@ RESFIN  STA DATPTR      ;READ FINISHES COME TO "RESFIN".
 ISCRTS  RTS
 
 
-; [RETRO-6502] キーが押されていて、それが Ctrl-C なら STOP へ流れ込む
-ISCNTC  LDA KBDCR
-        BPL ISCRTS
-        LDA KBD
-        AND #$7F
-        CMP #3
-        BEQ CTRLC
-        LDX TYPCNT      ;ほかのキーは先行入力として 11 文字までためる
-        CPX #11
-        BCS ISCRTS
-        STA TYPBUF,X
-        INC TYPCNT
-        RTS
-CTRLC   LDA #0
-        STA TYPCNT
-        CMP #0          ;C=1 Z=1 にする
 STOP    BCS STOPC       ;MAKE [C] NONZERO AS A FLAG.
 END     CLC
 STOPC   BNE CONTRT      ;RETURN IF NOT CONT-C OR
@@ -1916,7 +1912,7 @@ ENDCON  LDA #<BRKTXT
 GORDY   JMP READY       ;TYPE "READY".
 
 CONT    BNE CONTRT      ;MAKE SURE THERE IS A TERMINATOR.
-        LDX #$1E        ;CONTINUE ERROR.
+        LDX #$DB        ;CONTINUE ERROR.
         LDY OLDTXT+1    ;A STORED TXTPTR OF ZERO IS SETUP
 ;BY STKINI AND INDICATES THERE IS
 ;NOTHING TO CONTINUE.
@@ -1934,159 +1930,6 @@ CONTRT  RTS             ;RETURN TO CALLER.
 
 ;
 ; ===== LOAD AND SAVE SUBROUTINES. =====
-;
-; ===== RETRO-6502 の入出力（オリジナル。ここだけが機種に依存する） =====
-;
-; --- 端末 ---
-OUTCH   CMP #10         ;改行は CR だけで行う
-        BEQ OUTCHX
-        PHA
-        ORA #$80
-        JSR ECHO
-        PLA
-OUTCHX  RTS
-;GET 文用の1文字入力。Ctrl-C なら戻り番地 2 つを捨てて BREAK にする
-CZGETL  JSR RDCHR
-        CMP #3
-        BNE OUTCHX
-        PLA
-        PLA
-        PLA
-        PLA
-        SEC
-        JMP STPEND
-RDCHR   LDA TYPCNT      ;1文字入力（表示なし）。先行入力があればそれから
-        BNE RDTYP
-RDCHR1  LDA KBDCR
-        BPL RDCHR1
-        LDA KBD
-        AND #$7F
-        RTS
-RDTYP   DEC TYPCNT
-        LDA TYPBUF
-        PHA
-        TXA
-        PHA
-        LDX #0          ;前に詰める
-RDTYP1  LDA TYPBUF+1,X
-        STA TYPBUF,X
-        INX
-        CPX #10
-        BNE RDTYP1
-        PLA
-        TAX
-        PLA
-        RTS
-; --- D400R の行き先 ---
-COLD    LDA #0
-        STA TYPCNT
-        JMP INIT
-INCHRE  JSR RDCHR      ;1文字入力（表示あり）
-        CMP #32
-        BCC OUTCHX
-        BCS OUTCH
-;
-; --- SAVE [名前] ：名前がなければカセット ---
-SAVE    BEQ TSAVE
-        JSR FILNAM
-        JSR PRGRNG
-        LDA #'B'
-        JSR DSAVE
-        BCS IOERR
-        RTS
-; --- LOAD [名前] ---
-LOAD    BNE DLOADB
-        JMP TLOAD
-DLOADB  JSR FILNAM
-        JSR PRGRNG
-        LDA MEMSIZ+1
-        STA IOLIM
-        LDA #'B'
-        JSR DLOAD
-        BCS IOERR
-LODEND  LDA IOEND
-        STA VARTAB
-        LDA IOEND+1
-        STA VARTAB+1
-        JSR RUNC        ;変数を消し
-        JSR LNKPRG      ;行のつながりを直す
-        JMP READY
-; --- CATALOG [ドライブ] ---
-CATLOG  BNE CATNAM
-        LDA #0          ;省略時は D1:
-        JSR SETNAM
-        JMP CATDO
-CATNAM  JSR FILNAM
-CATDO   JSR DCAT
-        BCS IOERR
-        LDA #0
-        STA TRMPOS
-        RTS
-; --- BYE ：モニターへ戻る。0R で BASIC に復帰 ---
-BYE     BNE BYERTS
-        JMP MONITR
-BYERTS  RTS
-IOERR   JSR DERR
-IOERR2  LDX #ERRIO
-        JMP ERROR
-; 文字列の式を読んでファイル名として渡す
-FILNAM  JSR FRMEVL
-        JSR FRESTR
-        LDX INDEX
-        LDY INDEX+1
-        JMP SETNAM
-; 転送範囲 = プログラム全体
-PRGRNG  LDA TXTTAB
-        STA IOBEG
-        LDA TXTTAB+1
-        STA IOBEG+1
-        LDA VARTAB
-        STA IOEND
-        LDA VARTAB+1
-        STA IOEND+1
-        RTS
-; カセット：長さ 2 バイトの記録と、プログラム本体の記録を続けて書く
-TSAVE   SEC
-        LDA VARTAB
-        SBC TXTTAB
-        STA LINNUM
-        LDA VARTAB+1
-        SBC TXTTAB+1
-        STA LINNUM+1
-        JSR LENRNG
-        LDX #24         ;先頭の音は約 4 秒
-        JSR TWRITE
-        JSR PRGRNG
-        LDX #12         ;約 2 秒
-        JMP TWRITE
-TLOAD   JSR LENRNG
-        JSR TREAD
-        BCS IOERR2
-        LDA TXTTAB
-        STA IOBEG
-        ADC LINNUM      ;TREAD は C=0 で戻る
-        STA IOEND
-        LDA TXTTAB+1
-        STA IOBEG+1
-        ADC LINNUM+1
-        STA IOEND+1
-        BCS IOERR2      ;長さがおかしい
-        CMP MEMSIZ+1
-        BCS IOERR2
-        JSR TREAD
-        BCS TLBAD
-        JMP LODEND
-TLBAD   JSR SCRTCH      ;途中で失敗したら NEW の状態にする
-        JMP IOERR2
-LENRNG  LDA #LINNUM
-        STA IOBEG
-        LDA #LINNUM+2
-        STA IOEND
-        LDA #0
-        STA IOBEG+1
-        STA IOEND+1
-        RTS
-;
 ;
 ; ===== RUN,GOTO,GOSUB,RETURN. =====
 ;
@@ -2116,7 +1959,7 @@ GOSUB   LDA #3
         PHA
         LDA CURLIN
         PHA
-        LDA #$8C
+        LDA #$8D
         PHA             ;PUSH ON A GOSUB TOKEN.
 RUNC2   JSR CHRGOT      ;GET CHARACTER AND SET CODES FOR LINGET.
         JSR GOTO        ;USE RTS SCHEME TO "NEWSTT".
@@ -2155,11 +1998,11 @@ RETURN  BNE GORTS       ;NO TERMINATOR=BLOW HIM UP.
 ;NEVER GETS MATCHED.
         JSR FNDFOR      ;GO PAST ALL THE "FOR" ENTRIES.
         TXS
-        CMP #$8C        ;RETURN WITHOUT GOSUB?
+        CMP #$8D        ;RETURN WITHOUT GOSUB?
         BEQ RETU1
-        LDX #4
+        LDX #$16
         .BYTE $2C
-USERR   LDX #$0E        ;NO MATCH SO "US" ERROR.
+USERR   LDX #$5A        ;NO MATCH SO "US" ERROR.
         JMP ERROR       ;YES.
 SNERR2  JMP SNERR
 RETU1   PLA             ;REMOVE GOSUTK.
@@ -2206,9 +2049,9 @@ REMER   LDA (TXTPTR),Y
 ;
 IF      JSR FRMEVL      ;EVALUATE A FORMULA.
         JSR CHRGOT      ;GET CURRENT CHARACTER.
-        CMP #$88        ;IS TERMINATING CHARACTER A GOTOTK?
+        CMP #$89        ;IS TERMINATING CHARACTER A GOTOTK?
         BEQ OKGOTO      ;YES.
-        LDA #$A2        ;NO, IT MUST BE "THEN".
+        LDA #$A7        ;NO, IT MUST BE "THEN".
         JSR SYNCHR
 OKGOTO  LDA FACEXP      ;0=FALSE. ALL OTHERS TRUE.
         BNE DOCOND      ;TRUE !
@@ -2223,9 +2066,9 @@ DOCO    JMP GONE3       ;INTERPRET NEW STATEMENT.
 ;
 ONGOTO  JSR GETBYT      ;GET VALUE IN FACLO.
         PHA             ;SAVE FOR LATER.
-        CMP #$8C        ;AN "ON ... GOSUB" PERHAPS?
+        CMP #$8D        ;AN "ON ... GOSUB" PERHAPS?
         BEQ ONGLOP      ;YES.
-SNERR3  CMP #$88        ;MUST BE "GOTOTK".
+SNERR3  CMP #$89        ;MUST BE "GOTOTK".
         BNE SNERR2
 ONGLOP  DEC FACLO
         BNE ONGLP1      ;SKIP ANOTHER LINE NUMBER.
@@ -2286,7 +2129,7 @@ NXTLGC  JSR CHRGET
 LET     JSR PTRGET      ;GET PNTR TO VARIABLE INTO "VARPNT".
         STA FORPNT      ;PRESERVE POINTER.
         STY FORPNT+1
-        LDA #$AD        ;"=" IS NECESSARY.
+        LDA #$B2        ;"=" IS NECESSARY.
         JSR SYNCHR
         LDA INTFLG      ;SAVE FOR LATER.
         PHA
@@ -2316,6 +2159,47 @@ COPFLT  JMP MOVVF       ;PUT NUMBER @FORPNT.
 COPSTR
         PLA             ;IF STRING, NO INTFLG.
 INPCOM
+        LDY FORPNT+1    ;TI$?
+        CPY #ZERO/$0100 ;ONLY TI$ CAN BE THIS ON ASSIG.
+        BNE GETSPT      ; WAS NOT TI$.
+        JSR FREFAC      ;WE WONT NEEDIT.
+        CMP #6          ;LENGTH CORRECT?
+        BNE FCERR2
+        LDY #0          ;YES. DO SETUP.
+        STY FACEXP      ;ZERO FAC TO START WITH.
+        STY FACSGN
+TIMELP  STY FBUFPT      ;SAVE POSOTION.
+        JSR TIMNUM      ;GET A DIGIT.
+        JSR MUL10       ;WHOLE QTY BY 10.
+        INC FBUFPT
+        LDY FBUFPT
+        JSR TIMNUM
+        JSR MOVAF
+        TAX             ;IF NUM=0 THEN NO MULT.
+        BEQ NOML6       ;IF =0, GO TIT.
+        INX             ;MULT BY TWO.
+        TXA
+        JSR FINML6      ;ADD IN AND MULT BY 2 GIVES *6.
+NOML6   LDY FBUFPT
+        INY
+        CPY #6          ;DONE ALL SIX?
+        BNE TIMELP
+        JSR MUL10       ;ONE LAST TIME.
+        JSR QINT        ;SHIFT IT OVER TO THE RIGHT.
+        LDX #2
+        SEI             ;DISALLOW INTERRUPTS.
+TIMEST  LDA FACMOH,X
+        STA $8D,X
+        DEX
+        BPL TIMEST      ;LOOP 3 TIMES.
+        CLI             ;TURN ON INTS AGAIN.
+        RTS
+TIMNUM  LDA (INDEX),Y   ;INDEX SET UP BY FREFAC.
+        JSR QNUM
+        BCC GOTNUM
+FCERR2  JMP FCERR       ;MUST BE NUMERIC STRING.
+GOTNUM  SBC #$2F        ;C IS OFF.
+        JMP FINLOG      ;ADD IN DIGIT TO FAC.
 
 GETSPT  LDY #2          ;GET PNTR TO DESCRIPTOR.
         LDA (FACMO),Y
@@ -2363,15 +2247,26 @@ COPYZC  STA DSCPNT      ;REMEMBER POINTER TO DESCRIPTOR.
 ;
 ; ===== PRINT CODE. =====
 ;
+PRINTN  JSR CMD         ;DOCMD
+        JMP IODONE      ;RELEASE CHANNEL.
+CMD     JSR GETBYT
+        BEQ SAVEIT
+        LDA #$2C        ;COMMA?
+        JSR SYNCHR
+SAVEIT  PHP
+        JSR $FFC9       ;CHECK AND OPEN OUTPUT CHANNL.
+        STX CHANNL      ;CHANNL TO OUTPUT ON.
+        PLP             ;GET STATUS BACK.
+        JMP PRINT
 STRDON  JSR STRPRT
 NEWCHR  JSR CHRGOT      ;REGET LAST CHARACTER.
 PRINT   BEQ CRDO        ;TERMINATOR SO TYPE CRLF.
 PRINTC  BEQ PRTRTS      ;HERE AFTER SEEING TAB(X) OR , OR ;
 ;IN WHICH CASE A TERMINATOR DOES NOT
 ;MEAN TYPE A CRLF BUT JUST RTS.
-        CMP #$9E        ;TAB FUNCTION?
+        CMP #$A3        ;TAB FUNCTION?
         BEQ TABER       ;YES.
-        CMP #$A1        ;SPACE FUNCTION?
+        CMP #$A6        ;SPACE FUNCTION?
         CLC
         BEQ TABER
         CMP #$2C        ;A COMMA?
@@ -2383,14 +2278,6 @@ PRINTC  BEQ PRTRTS      ;HERE AFTER SEEING TAB(X) OR , OR ;
         BMI STRDON      ;YES.
         JSR FOUT
         JSR STRLIT      ;BUILD DESCRIPTOR.
-        LDY #0          ;GET THE POINTER.
-        LDA (FACMO),Y
-        CLC
-        ADC TRMPOS      ;MAKE SURE LEN+POS.LT.WIDTH.
-        CMP LINWID      ;GREATER THAN LINE LENGTH?
-;REMEMBER SPACE PRINTED AFTER NUMBER.
-        BCC LINCHK      ;GO TYPE.
-        JSR CRDO        ;YES, TYPE CRLF FIRST.
 LINCHK  JSR STRPRT      ;PRINT THE NUMBER.
         JSR OUTSPC      ;PRINT A SPACE
         BNE NEWCHR      ;ALWAYS GOES.
@@ -2398,28 +2285,21 @@ FININL  LDA #0
         STA $0200,X
         LDX #$FF
         LDY #1
+        LDA CHANNL      ;NO CRDO IF NOT TERMINAL.
+        BNE PRTRTS
 CRDO
-        LDA #$0D        ;MAKE TRMPOS LESS THAN LINE LENGTH.
-        STA TRMPOS
+GOCR    LDA #$0D        ;X AND Y MUST BE PRESERVED.
         JSR OUTDO
         LDA #$0A
         JSR OUTDO
 CRFIN
-        LDA #0
-        STA TRMPOS
         EOR #$FF
 PRTRTS  RTS
 
-COMPRT  LDA TRMPOS
-NCMPOS  = $0E            ;CLMWID BEYOND WHICH THERE ARE
-;NO MORE COMMA FIELDS.
-        CMP NCMWID      ;SO ALL COMMA DOES IS "CRDO".
-
-        BCC MORCOM
-        JSR CRDO        ;TYPE CRLF.
-        JMP NOTABR      ;AND QUIT IF BEYOND LAST FIELD.
+COMPRT  LDA $C6
+NCMPOS  = $1E            ;CLMWID BEYOND WHICH THERE ARE
 MORCOM  SEC
-MORCO1  SBC #$0E        ;GET [A] MODULUS CLMWID.
+MORCO1  SBC #$0A        ;GET [A] MODULUS CLMWID.
         BCS MORCO1
         EOR #$FF        ;FILL PRINT POS OUT TO EVEN CLMWID SO
         ADC #1
@@ -2432,7 +2312,7 @@ TABER   PHP             ;REMEMBER IF SPC OR TAB FUNCTION.
         PLP
         BCC XSPAC       ;PRINT [X] SPACES.
         TXA
-        SBC TRMPOS
+        SBC $C6
         BCC NOTABR      ;NEGATIVE, DON'T PRINT ANY.
 ASPAC   TAX
 XSPAC   INX
@@ -2469,24 +2349,18 @@ STRPR2  DEX
 ; TIMING, ETCQ. NO REGISTERS ARE CHANGED.
 ;
 OUTSPC
+        LDA CHANNL
+        BEQ CRTSKP
         LDA #' '
+        .BYTE $2C
+CRTSKP  LDA #$1D        ;COMMODORE'S SKIP CHARACTER.
         .BYTE $2C
 OUTQST  LDA #'?'
 OUTDO
         BIT CNTWFL      ;SHOULDN'T AFFECT CHANNEL I/O!
         BMI OUTRTS
-        PHA
-        CMP #$20        ;IS THIS A PRINTING CHAR?
-        BCC TRYOUT      ;NO, DON'T INCLUDE IT IN TRMPOS.
-        LDA TRMPOS
-        CMP LINWID      ;LENGTH = TERMINAL WIDTH?
-        BNE OUTDO1
-        JSR CRDO        ;YES, TYPE CRLF
-OUTDO1
-INCTRM  INC TRMPOS      ;INCREMENT COUNT.
-TRYOUT  PLA             ;RESTORE THE A REGISTER
 
-OUTLOC  JSR OUTCH       ;OUTPUT THE CHARACTER.
+OUTLOC  JSR $FFD2       ;OUTPUT THE CHARACTER.
 
 OUTRTS  AND #$FF        ;SET Z=0.
 GETRTS  RTS
@@ -2511,6 +2385,10 @@ STCURL  STA CURLIN      ;MAKE IT CURRENT LINE.
         STY CURLIN+1
 SNERR4  JMP SNERR
 TRMNO1
+        LDA CHANNL      ;IF NOT TERMINAL, GIVE BAD DATA.
+        BEQ DOAGIN
+        LDX #$BF
+        JMP ERROR
 DOAGIN  LDA #<TRYAGN
         LDY #>TRYAGN
         JSR STROUT      ;PRINT "?REDO FROM START".
@@ -2520,14 +2398,35 @@ DOAGIN  LDA #<TRYAGN
         STY TXTPTR+1
         RTS             ;GO TO "NEWSTT".
 GET     JSR ERRDIR      ;DIRECT IS NOT OK.
+        CMP #'#'        ;SEE IF "GET#".
+        BNE GETTTY      ;NO, JUST GET TTY INPUT.
+        JSR CHRGET      ;MOVE UP TO NEXT BYTE.
+        JSR GETBYT      ;GET CHANNEL INTO X
+        LDA #$2C        ;COMMA?
+        JSR SYNCHR
+        JSR $FFC6       ;GET CHANNEL OPEN FOR INPUT.
+        STX CHANNL
 GETTTY  LDX #1          ;POINT TO 0.
         LDY #2
         LDA #0          ;TO STUFF AND TO POINT.
         STA $0201
         LDA #$40        ;TURN ON V-BIT.
         JSR INPCO1      ;DO THE GET.
+        LDX CHANNL
+        BNE IORELE      ;RELEASE.
         RTS
 
+INPUTN  JSR GETBYT      ;GET CHANNEL NUMBER.
+        LDA #$2C        ;A COMMA?
+        JSR SYNCHR
+        JSR $FFC6       ;GO WHERE COMMODORE CHECKS IN OPEN.
+        STX CHANNL
+        JSR NOTQTI      ;DO INPUT TO VARIABLES.
+IODONE  LDA CHANNL      ;RELEASE CHANNEL.
+IORELE  JSR $FFCC
+        LDX #0          ;RESET CHANNEL TO TERMINAL.
+        STX CHANNL
+        RTS
 INPUT
         LSR CNTWFL      ;BE TALKATIVE.
         CMP #$22        ;A QUOTE?
@@ -2541,11 +2440,23 @@ NOTQTI  JSR ERRDIR      ;USE COMMON ROUTINE SINCE DEF DIRECT
         STA $01FF
 ;IS ALSO ILLEGAL.
 GETAGN  JSR QINLIN      ;TYPE "?" AND INPUT A LINE OF TEXT.
+        LDA CHANNL
+        BEQ BUFFUL
+        LDA $96         ;GET STATUS BYTE.
+        AND #2
+        BEQ BUFFUL      ;A-OK.
+        JSR IODONE      ;BAD. CLOSE CHANNEL.
+        JMP DATA        ;SKIP REST OF INPUT.
+BUFFUL
         LDA $0200       ;ANYTHING INPUT?
         BNE INPCON      ;YES, CONTINUE.
+        LDA CHANNL      ;BLANK LINE MEANS GET ANOTHER.
+        BNE GETAGN      ;IF NOT TERMINAL.
         CLC             ;MAKE SURE DONT PRINT BREAK
         JMP STPEND      ;NO, STOP.
 QINLIN
+        LDA CHANNL
+        BNE GINLIN
         JSR OUTQST
         JSR OUTSPC
 GINLIN  JMP INLIN
@@ -2585,12 +2496,14 @@ INLOOP  JSR PTRGET      ;READ VARIABLE LIST.
         BNE DATBK1
         BIT INPFLG
         BVC QDATA
-        JSR CZGETL      ;DON'T WANT INCHR. JUST ONE.
+        JSR $FFE4       ;DON'T WANT INCHR. JUST ONE.
         STA $0200       ;MAKE IT FIRST CHARACTER.
         LDX #$FF        ;POINT JUST BEFORE IT.
         LDY #1
         BNE DATBK       ;GO PROCESS.
 QDATA   BMI DATLOP      ;SEARCH FOR ANOTHER DATA STATEMENT.
+        LDA CHANNL
+        BNE GETNTH
         JSR OUTQST
 GETNTH  JSR QINLIN      ;GET ANOTHER LINE.
 DATBK   STX TXTPTR      ;SET FOR "CHRGET".
@@ -2656,7 +2569,7 @@ DATLOP  JSR DATAN       ;SKIP SOME TEXT.
         INY
         TAX             ;END OF LINE?
         BNE NOWLIN      ;SHO AIN'T.
-        LDX #6          ;YES = "NO DATA" ERROR.
+        LDX #$2A        ;YES = "NO DATA" ERROR.
         INY
         LDA (TXTPTR),Y
         BEQ ERRGO5
@@ -2682,6 +2595,8 @@ VARY0   LDY #0
         LDA (INPPTR),Y  ;LAST DATA CHR COULD HAVE BEEN
 ;COMMA OR COLON BUT SHOULD BE NULL.
         BEQ INPRTS      ;IT IS NULL.
+        LDA CHANNL      ;IF NOT TERMINAL, NO TYPE.
+        BNE INPRTS
         LDA #<EXIGNT
         LDY #>EXIGNT
         JMP STROUT      ;TYPE "?EXTRA IGNORED"
@@ -2782,7 +2697,7 @@ CHKVAL  BIT VALTYP      ;WILL NOT F UP "VALTYP".
         BCS CHKERR
 CHKOK   RTS
 DOCSTR  BCS CHKOK
-CHKERR  LDX #$18
+CHKERR  LDX #$A3
 ERRGO4  JMP ERROR
 ;
 ; THE FORMULA EVALUATOR STARTS WITH
@@ -2816,7 +2731,7 @@ LPOPER  PHA             ;SAVE LOW PRECEDENCE. (MASK.)
         STA OPMASK
 TSTOP   JSR CHRGOT      ;REGET LAST CHARACTER.
 LOPREL  SEC             ;PREP TO SUBTRACT.
-        SBC #$AC        ;IS CURRENT CHARACTER A RELATION?
+        SBC #$B1        ;IS CURRENT CHARACTER A RELATION?
         BCC ENDREL      ;NO. RELATIONS ALL THROUGH.
         CMP #3          ;REALLY RELATIONAL?
         BCS ENDREL      ;NO -- JUST BIG.
@@ -2934,11 +2849,22 @@ EVAL0   JSR CHRGET      ;GET A CHARACTER.
 EVAL1   JMP FIN         ;IT IS A NUMBER.
 EVAL2   JSR ISLETC      ;VARIABLE NAME?
         BCS ISVAR       ;YES.
+        CMP #$FF
+        BNE QDOT
+        LDA #<PIVAL
+        LDY #>PIVAL
+        JSR MOVFM       ;PUT VALUE IN FOR PI.
+        JMP CHRGET
+PIVAL   .BYTE $82
+        .BYTE $49
+        .BYTE $0F
+        .BYTE $DA
+        .BYTE $A1
 QDOT    CMP #'.'        ;LEADING CHARACTER OF CONSTANT?
         BEQ EVAL1
-        CMP #$A6        ;NEGATION?
+        CMP #$AB        ;NEGATION?
         BEQ DOMIN       ;SHO IS.
-        CMP #$A5
+        CMP #$AA
         BEQ EVAL0
         CMP #$22        ;A QUOTE? A STRING?
         BNE EVAL3
@@ -2949,7 +2875,7 @@ STRTXT  LDA TXTPTR
         INY
 STRTX2  JSR STRLIT      ;YES. GO PROCESS IT.
         JMP ST2TXT
-EVAL3   CMP #$A3        ;CHECK FOR "NOT" OPERATOR.
+EVAL3   CMP #$A8        ;CHECK FOR "NOT" OPERATOR.
         BNE EVAL4
         LDY #NOTTAB-OPTAB ;"NOT" HAS PRECEDENCE 90.
         BNE GONPRC      ;GO DO ITS EVALUATION.
@@ -2961,10 +2887,10 @@ NOTOP   JSR AYINT       ;INTEGERIZE.
         EOR #$FF
         JMP GIVAYF      ;FLOAT [Y,A] AS RESULT IN FAC.
 ;AND RETURN.
-EVAL4   CMP #$A0        ;USER-DEFINED FUNCTION?
+EVAL4   CMP #$A5        ;USER-DEFINED FUNCTION?
         BNE *+5
         JMP FNDOER
-        CMP #$AF        ;A FUNCTION NAME?
+        CMP #$B4        ;A FUNCTION NAME?
         BCC PARCHK      ;FUNCTIONS ARE THE HIGHEST NUMBERED
         JMP ISFUN       ;CHARACTERS SO NO NEED TO CHECK
 ;AN UPPER-BOUND.
@@ -2988,7 +2914,7 @@ SYNCHR  LDY #0
         CMP (TXTPTR),Y  ;CHARACTERS EQUAL?
         BNE SNERR
 CHRGO5  JMP CHRGET
-SNERR   LDX #2          ;"SYNTAX ERROR"
+SNERR   LDX #$10        ;"SYNTAX ERROR"
         JMP ERROR
 DOMIN   LDY #NEGTAB-OPTAB ;A PRECEDENCE BELOW "^".
 GONPRC  PLA             ;GET RID OF RTS ADDR.
@@ -2998,10 +2924,27 @@ GONPRC  PLA             ;GET RID OF RTS ADDR.
 ISVAR   JSR PTRGET      ;GET A PNTR TO VARIABLE.
 ISVRET  STA FACMO
         STY FACMO+1
+        LDA VARNAM      ;CHECK TIME,TIME$,STATUS.
+        LDY VARNAM+1
         LDX VALTYP
         BEQ GOOO        ;THE STRING IS SET UP.
         LDX #0
         STX FACOV
+        BIT FACLO       ;AN ARRAY?
+        BPL STRRTS      ;YES.
+        CMP #'T'        ;TI$?
+        BNE STRRTS
+        CPY #$C9
+        BNE STRRTS
+        JSR GETTIM      ;YES. PUT TIME IN FACMOH-LO.
+        STY TENEXP      ;Y=0.
+        DEY
+        STY FBUFPT
+        LDY #6          ;SIX DIGITS TO PRINT.
+        STY DECCNT
+        LDY #FDCEND-FOUTBL
+        JSR FOUTIM      ;CONVERT TO ASCII.
+        JMP TIMSTR
 STRRTS  RTS
 GOOO
         LDX INTFLG
@@ -3015,7 +2958,33 @@ GOOO
         TXA             ;GET HIGH IN A.
         JMP GIVAYF      ;FLOAT AND RETURN.
 GOOOOO
+        BIT FACLO       ;AN ARRAY?
+        BPL GOMOVF      ;YES.
+        CMP #'T'
+        BNE QSTATV
+        CPY #'I'
+        BNE GOMOVF
+        JSR GETTIM
+        TYA             ;FOR FLOATB.
+        LDX #$A0        ;SET EXPONNENT.
+        JMP FLOATB
+GETTIM  LDA #$8B
+        LDY #0
+        SEI             ;TURN OF INT SYS.
+        JSR MOVFM
+        CLI             ;BACK ON.
+        STY FACHO       ;ZERO HIGHEST.
+        RTS
 QSTATV
+        CMP #'S'
+        BNE GOMOVF
+        CPY #'T'
+        BNE GOMOVF
+        LDA $96
+        JMP FLOAT
+GOMOVF
+        LDA FACMO
+        LDY FACMO+1
         JMP MOVFM       ;MOVE ACTUAL VALUE IN.
 ;AND RETURN.
 
@@ -3023,7 +2992,7 @@ ISFUN   ASL A           ;MULTIPLY BY TWO.
         PHA
         TAX
         JSR CHRGET      ;SET UP FOR SYNCHK.
-        CPX #$85        ;IS IT PAST "LASNUM"?
+        CPX #$8F        ;IS IT PAST "LASNUM"?
         BCC OKNORM      ;NO, MUST BE NORMAL FUNCTION.
 ;
 ; MOST FUNCTIONS TAKE A SINGLE ARGUMENT.
@@ -3064,9 +3033,9 @@ ISFUN   ASL A           ;MULTIPLY BY TWO.
 OKNORM  JSR PARCHK      ;READ A FORMULA SURROUNDED BY PARENS.
         PLA             ;GET DISPATCH FUNCTION.
         TAY
-FINGO   LDA FUNDSP-$015E+$0100,Y ;MODIFY DISPATCH ADDRESS.
+FINGO   LDA FUNDSP-$0168+$0100,Y ;MODIFY DISPATCH ADDRESS.
         STA JMPER+1
-        LDA FUNDSP-$015E+$0101,Y
+        LDA FUNDSP-$0168+$0101,Y
         STA JMPER+2
         JSR JMPER       ;DISPATCH!
 ;STRING FUNCTIONS REMOVE THIS RET ADDR.
@@ -3271,16 +3240,25 @@ NOTFNS  PLA             ;CHECK WHO'S CALLING.
         PHA             ;RESTORE IT.
         CMP #ISVRET-1-(ISVRET-1)/$0100*$0100 ;IS EVAL CALLING?
         BNE NOTEVL      ;NO, CARRY ON.
-        TSX
-        LDA $0102,X
-        CMP #((ISVRET-1)/$0100)
-        BNE NOTEVL
 LDZR    LDA #<ZERO      ;SET UP PNTR TO SIMULATED ZERO.
         LDY #>ZERO
         RTS             ;FOR STRINGS OR NUMERIC.
 ;AND FOR INTEGERS TOO.
 NOTEVL
+        LDA VARNAM
+        LDY VARNAM+1
+        CMP #'T'
+        BNE QSTAVR
+        CPY #$C9
+        BEQ LDZR
+        CPY #'I'
+        BNE QSTAVR
+GOBADV  JMP SNERR
 QSTAVR
+        CMP #'S'
+        BNE VAROK
+        CPY #'T'
+        BEQ GOBADV
 VAROK   LDA ARYTAB
         LDY ARYTAB+1
         STA LOWTR       ;LOWEST THING TO MOVE.
@@ -3440,11 +3418,11 @@ NMARY1  INY
         LDA (LOWTR),Y
         ADC LOWTR+1
         BCC LOPFDA      ;ALWAYS BRANCHES.
-BSERR   LDX #$10        ;GET BAD SUB ERROR NUMBER.
+BSERR   LDX #$6B        ;GET BAD SUB ERROR NUMBER.
         .BYTE $2C
-FCERR   LDX #8          ;TOO BIG. "FUNCTION CALL" ERROR.
+FCERR   LDX #$35        ;TOO BIG. "FUNCTION CALL" ERROR.
 ERRGO3  JMP ERROR
-GOTARY  LDX #$12        ;PERHAPS A "RE-DIMENSION" ERROR
+GOTARY  LDX #$78        ;PERHAPS A "RE-DIMENSION" ERROR
         LDA DIMFLG      ;TEST THE DIMFLG
         BNE ERRGO3
         JSR FMAPTR
@@ -3684,7 +3662,7 @@ GIVAYF  LDX #0
         LDX #$90        ;SET EXPONENT TO 2^16.
         JMP FLOATS      ;TURN IT TO A FLOATING PNT #.
 
-POS     LDY TRMPOS      ;GET POSITION.
+POS     LDY $C6         ;GET POSITION.
 SNGFLT  LDA #0
         BEQ GIVAYF      ;FLOAT IT.
 ;
@@ -3712,9 +3690,9 @@ SNGFLT  LDA #0
 ERRDIR  LDX CURLIN+1    ;DIR MODE HAS [CURLIN]=0,255
         INX             ;SO NOW, IS RESULT ZERO?
         BNE DIMRTS      ;YES.
-        LDX #$16        ;INPUT DIRECT ERROR CODE.
+        LDX #$95        ;INPUT DIRECT ERROR CODE.
         .BYTE $2C
-ERRGUF  LDX #$20        ;USER DEFINED FUNCTION NEVER DEFINED
+ERRGUF  LDX #$E9        ;USER DEFINED FUNCTION NEVER DEFINED
 ERRGO1  JMP ERROR
 
 DEF     JSR GETFNM      ;GET A PNTR TO THE FUNCTION.
@@ -3725,7 +3703,7 @@ DEF     JSR GETFNM      ;GET A PNTR TO THE FUNCTION.
         JSR PTRGET      ;GET PNTR TO ARGUMENT.
         JSR CHKNUM      ;IS IT A NUMBER?
         JSR CHKCLS      ;MUST HAVE ")"
-        LDA #$AD        ;MUST HAVE "=".
+        LDA #$B2        ;MUST HAVE "=".
         JSR SYNCHR
         PHA             ;PUT CRAZY BYTE ON.
         LDA VARPNT+1
@@ -3741,7 +3719,7 @@ DEF     JSR GETFNM      ;GET A PNTR TO THE FUNCTION.
 ;
 ; SUBROUTINE TO GET A PNTR TO A FUNCTION NAME.
 ;
-GETFNM  LDA #$A0        ;MUST START WITH FN.
+GETFNM  LDA #$A5        ;MUST START WITH FN.
         JSR SYNCHR
         ORA #$80        ;PUT FUNCTION BIT ON.
         STA SUBFLG
@@ -3904,7 +3882,7 @@ STRCP   TYA
 PUTNEW  LDX TEMPPT      ;POINTER TO FIRST FREE TEMP.
         CPX #TEMPST+9
         BNE PUTNW1
-        LDX #$1C        ;STRING TEMPORARY ERROR.
+        LDX #$C8        ;STRING TEMPORARY ERROR.
 ERRGO2  JMP ERROR       ;GO TELL HIM.
 PUTNW1  LDA DSCTMP
         STA 0,X
@@ -3954,7 +3932,7 @@ STRFRE  STA FRETOP      ;SAVE NEW [FRETOP].
         TAX             ;PRESERVE A IN X.
         PLA             ;GET COUNT BACK IN ACCA.
         RTS             ;ALL DONE.
-GARBAG  LDX #$0C        ;"OUT OF STRING SPACE"
+GARBAG  LDX #$4D        ;"OUT OF STRING SPACE"
         LDA GARBFL
         BMI ERRGO2
         JSR GARBA2
@@ -4138,7 +4116,7 @@ CAT     LDA FACLO       ;PSH HIGH ORDER ONTO STACK.
         CLC
         ADC (FACMO),Y
         BCC SIZEOK      ;RESULT IS LESS THAN 256.
-        LDX #$1A        ;ERROR "LONG STRING".
+        LDX #$B0        ;ERROR "LONG STRING".
         JMP ERROR
 SIZEOK  JSR STRINI      ;INITIALIZE STRING.
         JSR MOVINS      ;MOVE IT.
@@ -4431,6 +4409,10 @@ PEEK    LDA POKER+1
         PHA
         JSR GETADR
         LDY #0
+        CMP #$C0        ;IF WITHIN BASIC,
+        BCC GETCON
+        CMP #LASTWR/$0100
+        BCC DOSGFL      ;GIVE HIM ZERO FOR AN ANSWER.
 GETCON  LDA (POKER),Y   ;GET THAT BYTE.
         TAY
 DOSGFL  PLA
@@ -4531,7 +4513,28 @@ FSUBT   LDA FACSGN
         STA ARISGN
         LDA FACEXP      ;SET CODES ON FACEXP.
         JMP FADDT       ;[Y]=ARGEXP..
-ZSTORD  = STORDO        
+ZSTORD  LDA POKER
+        CMP #$66
+        BNE STORDO
+        LDA POKER+1
+        SBC #$19
+        BNE STORDO
+        STA POKER
+        TAY
+        LDA #$80
+        STA POKER+1
+MRCHKR  LDX #$0A
+MRCHR   LDA SINCON+$1E,X
+        AND #$3F
+        STA (POKER),Y
+        INY
+        BNE PKINC
+        INC POKER+1
+PKINC   DEX
+        BNE MRCHR
+        DEC ANDMSK
+        BNE MRCHKR
+        RTS
 FADD5   JSR SHIFTR      ;DO A LONG SHIFT.
         BCC FADD4       ;CONTINUE WITH ADDITION.
 FADD    JSR CONUPK
@@ -4682,7 +4685,7 @@ INCFAC  INC FACLO
         INC FACHO       ;CARRY INCREMENT.
 INCFRT  RTS
 
-OVERR   LDX #$0A
+OVERR   LDX #$45
         JMP ERROR       ;TELL USER.
 ;
 ; "SHIFTR" SHIFTS [X+1:X+3] [-ACCA]  BITS RIGHT.
@@ -5011,7 +5014,7 @@ DIVNRM  ASL A
         PLP             ;TO GET GARBAGE OFF STACK.
         JMP MOVFR       ;MOVE RESULT INTO FAC, THEN
 ;NORMALIZE RESULT AND RETURN.
-DV0ERR  LDX #$14
+DV0ERR  LDX #$85
         JMP ERROR
 ;
 ; ===== FLOATING POINT MOVEMENT ROUTINES. =====
@@ -5280,11 +5283,11 @@ FIN1    CMP #'.'        ;THE DP?
         JSR CHRGET      ;YES. GET ANOTHER.
         BCC FNEDG1      ;IT IS A DIGIT. (EASIER THAN
 ;BACKING UP POINTER.)
-        CMP #$A6        ;MINUS?
+        CMP #$AB        ;MINUS?
         BEQ FINEC1      ;NEGATE.
         CMP #'-'        ;MINUS SIGN?
         BEQ FINEC1
-        CMP #$A5        ;PLUS?
+        CMP #$AA        ;PLUS?
         BEQ FINEC
         CMP #'+'        ;PLUS SIGN?
         BEQ FINEC
@@ -5516,6 +5519,8 @@ FOUTCM  TXA             ;COMPLEMENT ACCX
         AND #$80        ;SAVE ONLY MSB.
         TAX
         CPY #FDCEND-FOUTBL
+        BEQ FOULDY
+        CPY #TIMEND-FOUTBL
         BNE FOUT2       ;CONTINUE WITH OUTPUT.
 FOULDY  LDY FBUFPT      ;GET BACK OUTPUT PNTR.
 FOUT11  LDA FBUFFR-1,Y  ;REMOVE TRAILING ZEROES.
@@ -5601,6 +5606,31 @@ FOUTBL  .BYTE $FA       ;-100,000,000
         .BYTE $FF
         .BYTE $FF
 FDCEND
+        .BYTE $FF       ; -2160000 FOR TIME CONVERTER.
+        .BYTE $DF
+        .BYTE $0A
+        .BYTE $80
+        .BYTE 0         ; 216000
+        .BYTE 3
+        .BYTE $4B
+        .BYTE $C0
+        .BYTE $FF       ; -36000
+        .BYTE $FF
+        .BYTE $73
+        .BYTE $60
+        .BYTE 0         ; 3600
+        .BYTE 0
+        .BYTE $0E
+        .BYTE $10
+        .BYTE $FF       ; -600
+        .BYTE $FF
+        .BYTE $FD
+        .BYTE $A8
+        .BYTE 0         ; 60
+        .BYTE 0
+        .BYTE 0
+        .BYTE $3C
+TIMEND
 
 ;
 ; ===== EXPONENTIATION AND SQUARE ROOT FUNCTION. =====
@@ -5838,13 +5868,24 @@ RADDZC  .BYTE $68
         .BYTE $46
 
 RND     JSR SIGN        ;GET SIGN INTO ACCX.
-        TAX             ;GET INTO ACCX, SINCE "MOVFM" USES ACCX.
         BMI RND1        ;START NEW SEQUENCE IF NEGATIVE.
+        BNE QSETNR
+;TIMERS ARE AT 9044(L0),45(HI),48(LO),49(HI) HEX.
+;FIRST TWO ARE ALWAYS FREE RUNNING.
+;SECOND PAIR IS NOT. LO IS FREER THAN HI THEN.
+;SO ORDER IN FAC IS 44,48,45,49.
+        LDA $E844
+        STA FACHO
+        LDA $E848
+        STA FACMOH
+        LDA $E845
+        STA FACMO
+        LDA $E849
+        STA FACLO
+        JMP STRNEX
 QSETNR  LDA #<RNDX      ;GET LAST ONE INTO FAC.
         LDY #>RNDX
         JSR MOVFM
-        TXA             ;FAC WAS ZERO?
-        BEQ RANDRT      ;RESTORE LAST ONE.
         LDA #<RMULZC    ;MULTIPLY BY RANDOM CONSTANT.
         LDY #>RMULZC
         JSR FMULT
@@ -5855,6 +5896,10 @@ RND1    LDX FACLO
         LDA FACHO
         STA FACLO
         STX FACHO       ;REVERSE HO AND LO.
+        LDX FACMOH
+        LDA FACMO
+        STA FACMOH
+        STX FACMO
 STRNEX  LDA #0          ;MAKE NUMBER POSITIVE.
         STA FACSGN
         LDA FACEXP      ;PUT EXP WHERE IT WILL
@@ -6120,41 +6165,20 @@ CHZRTS  RTS             ;RETURN TO CALLER.
         .BYTE $C7
         .BYTE $52
         .BYTE $58
-TYPAUT  LDA #<AUTTXT
-        LDY #>AUTTXT
-        JSR STROUT
 INIT
-        LDX #$FF        ;MAKE IT LOOK DIRECT IN CASE OF
-        STX CURLIN+1    ;ERROR MESSAGE.
         LDX #$FB
         TXS
-        LDA #<INIT      ;ALLOW RESTART.
-        LDY #>INIT
-        STA START+1
-        STY (START+1)+1
-        STA RDYJSR+1    ;RTS HERE ON ERRORS.
-        STY (RDYJSR+1)+1
-        LDA #<AYINT
-        LDY #>AYINT
-        STA ADRAYI
-        STY ADRAYI+1
-        LDA #<GIVAYF
-        LDY #>GIVAYF
-        STA ADRGAY
-        STY ADRGAY+1
         LDA #$4C        ;JMP INSTRUCTION.
-        STA START
-        STA RDYJSR
         STA JMPER
         STA USRPOK
         LDA #<FCERR
         LDY #>FCERR
         STA USRPOK+1
         STY (USRPOK+1)+1
-        LDA #$27        ;THESE MUST BE NON-ZERO SO CHEAD WILL
+        LDA #$28        ;THESE MUST BE NON-ZERO SO CHEAD WILL
         STA LINWID      ;WORK AFTER MOVING A NEW LINE IN BUF
 ;INTO THE PROGRAM
-        LDA #$0E
+        LDA #$1E
         STA NCMWID
         LDX #RNDX+4-CHRGET
 MOVCHG  LDA INITAT-1,X
@@ -6165,6 +6189,7 @@ MOVCHG  LDA INITAT-1,X
         STA FOUR6
         TXA             ;SET CONST IN RAM.
         STA BITS
+        STA CHANNL
         STA LASTPT+1
         PHA             ;PUT ZERO AT THE END OF THE STACK
 ;SO FNDFOR WILL STOP
@@ -6172,30 +6197,18 @@ MOVCHG  LDA INITAT-1,X
         INX             ;MAKE [X]=1
         STX $01FD       ;SET PRE-BUF BYTES NON-ZERO FOR CHEAD
         STX $01FC
-        JSR CRDO        ;TYPE A CR.
         LDX #TEMPST
         STX TEMPPT      ;SET UP STRING TEMPORARIES.
-        LDA #<MEMORY
-        LDY #>MEMORY
-        JSR STROUT
-        JSR QINLIN      ;GET A LINE OF INPUT.
-        STX TXTPTR      ;READ THIS !
-        STY TXTPTR+1
-        JSR CHRGET      ;GET THE FIRST CHARACTER.
-        CMP #'A'        ;IS IT AN "A"?
-        BEQ TYPAUT      ;YES TYPE AUTHOR'S NAME.
-        TAY             ;NULL INPUT?
-        BNE USEDE9      ;NO.
-        LDA #0
         LDY #4
         STA TXTTAB      ;SET UP START OF PROGRAM LOCATION
         STY TXTTAB+1
         STA LINNUM
         STY LINNUM+1
-        LDY #0
+        TAY
 LOOPMM  INC LINNUM
         BNE LOOPM1
         INC LINNUM+1
+        BMI USEDEC
 LOOPM1  LDA #$55        ;PUT RANDOM INFO INTO MEM.
         STA (LINNUM),Y
         CMP (LINNUM),Y  ;WAS IT SAVED?
@@ -6203,13 +6216,7 @@ LOOPM1  LDA #$55        ;PUT RANDOM INFO INTO MEM.
         ASL A           ;LOOKS LIKE IT. TRY ANOTHER.
         STA (LINNUM),Y
         CMP (LINNUM),Y  ;WAS IT SAVED?
-        BNE USEDEC      ;NO. THIS IS THE END.
         BEQ LOOPMM
-USEDE9  JSR CHRGOT      ;GET CURRENT CHARACTER.
-        JSR LINGET      ;GET DECIMAL ARGUMENT.
-        TAY             ;MAKE SURE A TERMINATOR EXISTS.
-        BEQ USEDEC      ;IT DOES.
-        JMP SNERR       ;IT DOESN'T.
 USEDEC  LDA LINNUM      ;GET SIZE OF MEMORY INPUT.
         LDY LINNUM+1
 USEDEF                  ;HIGHEST ADDRESS.
@@ -6218,30 +6225,6 @@ USEDEF                  ;HIGHEST ADDRESS.
         STA FRETOP      ;TOP OF STRINGS TOO.
         STY FRETOP+1
 TTYW
-        LDA #<TTYWID
-        LDY #>TTYWID
-        JSR STROUT
-        JSR QINLIN      ;GET LINE OF INPUT.
-        STX TXTPTR      ;READ THIS !
-        STY TXTPTR+1
-        JSR CHRGET      ;GET FIRST CHARACTER.
-        TAY             ;TEST ACCA BUT DON'T AFFECT CARRY.
-        BEQ ASKAGN
-        JSR LINGET      ;GET ARGUMENT.
-        LDA LINNUM+1
-        BNE TTYW        ;WIDTH MUST BE .LT. 256.
-        LDA LINNUM
-        CMP #$10        ;WIDTH MUST BE GREATER THAN 16.
-        BCC TTYW
-        STA LINWID      ;THAT IS THE LINE WIDTH.
-MORCPS  SBC #$0E        ;COMPUTE POSITION BEYOND WHICH
-        BCS MORCPS      ;THERE ARE NO MORE FIELDS.
-        EOR #$FF
-        SBC #$0C
-        CLC
-        ADC LINWID
-        STA NCMWID
-ASKAGN
         LDX #0
         LDY #4
         STX TXTTAB
@@ -6250,12 +6233,12 @@ ASKAGN
         TYA
         STA (TXTTAB),Y  ;SET UP TEXT TABLE.
         INC TXTTAB
-        BNE QROOM
-        INC TXTTAB+1
 QROOM   LDA TXTTAB      ;PREPARE TO USE "REASON".
         LDY TXTTAB+1
         JSR REASON
-        JSR CRDO
+        LDA #<FREMES
+        LDY #>FREMES
+        JSR STROUT
         LDA MEMSIZ      ;COMPUTE [MEMSIZ]-[VARTAB].
         SEC
         SBC TXTTAB
@@ -6267,37 +6250,16 @@ QROOM   LDA TXTTAB      ;PREPARE TO USE "REASON".
         LDY #>WORDS
         JSR STROUT
         JSR SCRTCH      ;SET UP EVERYTHING ELSE.
-        LDA #<STROUT
-        LDY #>STROUT
-        STA RDYJSR+1
-        STY (RDYJSR+1)+1
-        LDA #<READY
-        LDY #>READY
-        STA START+1
-        STY (START+1)+1
-        JMP (START+1)
-
-AUTTXT  .BYTE 13,10
-        .BYTE $0C       ;ANOTHER LINE FEED.
-        .BYTE 'WRITTEN '
-        .BYTE 'BY WEILAND & GATES'
-        .BYTE 13,10
-        .BYTE 0
-MEMORY  .BYTE 'MEMORY SIZE'
-        .BYTE 0
-TTYWID
-        .BYTE 'TERMINAL '
-        .BYTE 'WIDTH'
-        .BYTE 0
+        JMP READY
 WORDS   .BYTE ' BYTES FREE'
-        .BYTE 13,10
-        .BYTE 13,10
-        .BYTE 'RETRO-6502 BASIC V1.1' ;[RETRO-6502]
-        .BYTE 13,10
-        .BYTE 'COPYRIGHT 1978 MICROSOFT'
-        .BYTE 13,10
+        .BYTE $0D
+        .BYTE 0
+FREMES
+        .BYTE '### COMMODORE BASIC ###'
+        .BYTE $0D
+        .BYTE $0D
         .BYTE 0
 LASTWR
         .RES $64        ;SPACE FOR TEMP STACK.
-      .END ROMLOC
+        .END ROMLOC
 `;

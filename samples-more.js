@@ -147,3 +147,173 @@ PUT     ORA #$80        ;反転文字
 OLD     .WORD 0
         .END START
 `}];
+const BASIC_APPLE2=[
+{name:'WEB（高解像度の糸かけ）',file:'WEB',src:`10 REM STRING ART IN HI-RES
+20 HGR:HCOLOR=3
+30 FOR I=0 TO 150 STEP 5
+40 HPLOT 20,I TO 20+I*1.6,155
+50 HPLOT 260-I*1.6,5 TO 260,I+5
+60 NEXT
+70 VTAB 22:PRINT "TYPE TEXT TO SEE THE TEXT SCREEN"
+`},
+{name:'HAT（立体グラフ）',file:'HAT',src:`10 REM 3-D SURFACE  (USE MAXIMUM SPEED)
+20 HGR2:HCOLOR=3
+30 DIM H%(279)
+40 FOR I=0 TO 279:H%(I)=192:NEXT
+50 FOR Z=-8 TO 8 STEP .8
+60 S=0:FOR X=-9 TO 9 STEP .15
+70 R=SQR(X*X+Z*Z)+.01
+80 Y=60*SIN(R)/R
+90 A=INT(140+X*13+Z*2):B=INT(100-Y-Z*5)
+100 IF A<0 OR A>279 OR B<0 OR B>191 THEN 130
+110 IF B>=H%(A) THEN S=0:GOTO 130
+120 H%(A)=B:IF S THEN HPLOT TO A,B:GOTO 130
+125 HPLOT A,B:S=1
+130 NEXT X,Z
+`},
+{name:'KALEIDO（万華鏡・低解像度）',file:'KALEIDO',src:`10 REM LO-RES KALEIDOSCOPE - CTRL-C TO STOP
+20 TEXT:HOME:GR
+30 FOR W=3 TO 50
+40 FOR I=1 TO 19:FOR J=0 TO 19
+50 K=I+J
+60 C=INT(J*3/(I+3)+I*W/12):COLOR=C-INT(C/16)*16
+70 PLOT I,K:PLOT K,I:PLOT 39-I,39-K:PLOT 39-K,39-I
+80 PLOT K,39-I:PLOT 39-I,K:PLOT I,39-K:PLOT 39-K,I
+90 NEXT J,I,W
+`},
+{name:'SOUND（スピーカーの音）',file:'SOUND',src:`10 REM PLAY A SCALE WITH A SHORT MACHINE CODE ROUTINE
+20 FOR I=770 TO 792:READ B:POKE I,B:NEXT
+30 DATA 173,48,192,136,208,5,206,1,3,240,9,202,208,245,174,0,3,76,2,3,96,96,96
+40 FOR I=1 TO 8:READ P
+50 POKE 768,P:POKE 769,200:CALL 770
+60 NEXT
+70 DATA 228,203,181,171,152,135,121,114
+`},
+{name:'STARS（画面の文字を操る）',file:'STARS',src:`10 REM TEXT SCREEN TRICKS
+20 TEXT:HOME
+30 FOR I=1 TO 40
+40 VTAB INT(RND(1)*20)+3:HTAB INT(RND(1)*38)+1
+50 PRINT "*";:NEXT
+60 VTAB 1:INVERSE:PRINT " INVERSE ";:NORMAL:PRINT " NORMAL ";:FLASH:PRINT " FLASH ";:NORMAL
+70 VTAB 23:PRINT "PRESS ANY KEY";:GET A$:HOME
+`}];
+const SAMPLES_APPLE2=[
+{name:'ハローワールド',file:'HELLO',src:`; ハローワールド：COUT ($FDED) で文字を出す
+; モニターなら 300R、BASIC なら CALL 768 で実行
+COUT    = $FDED         ;A の文字を表示 (最上位ビットは 1)
+        .ORG $0300
+START   LDX #0
+LOOP    LDA MSG,X
+        BEQ DONE        ;0 なら終わり
+        ORA #$80
+        JSR COUT
+        INX
+        BNE LOOP
+DONE    RTS
+MSG     .BYTE 13,'HELLO, WORLD!  THIS IS AN APPLE II.',13,0
+        .END START
+`},
+{name:'高解像度の画面を塗る',file:'FILL',src:`; 高解像度の画面を 1 色ずつ塗りつぶす。キーを押すと終わり
+KBD     = $C000
+STROBE  = $C010
+PTR     = $06
+        .ORG $0300
+START   BIT $C050       ;グラフィック
+        BIT $C052       ;全画面
+        BIT $C054       ;1 ページ目
+        BIT $C057       ;高解像度
+        LDX #0
+NEXT    LDA #$00
+        STA PTR
+        LDA #$20
+        STA PTR+1
+PAGE    LDY #0
+FILL    TYA             ;奇数バイトは模様が入れ替わる
+        LSR A
+        LDA COLORS,X
+        BCC EVEN
+        EOR #$7F
+EVEN    STA (PTR),Y
+        INY
+        BNE FILL
+        INC PTR+1
+        LDA PTR+1
+        CMP #$40
+        BNE PAGE
+        LDA #$FF        ;少し待つ
+        JSR $FCA8
+        LDA KBD
+        BMI DONE
+        INX
+        CPX #6
+        BNE NEXT
+        LDX #0
+        BEQ NEXT
+DONE    BIT STROBE
+        BIT $C051       ;文字画面に戻す
+        RTS
+COLORS  .BYTE $2A,$55,$AA,$D5,$FF,$80
+        .END START
+`},
+{name:'ジョイスティックでお絵かき',file:'PADDLE',src:`; 低解像度の画面にジョイスティックで描く。Esc で終わり
+; 上のメニューで「矢印：ジョイスティック」にして、矢印キーで動かす
+PREAD   = $FB1E         ;X=番号 → Y=0-255
+PLOT    = $F800
+SETCOL  = $F864
+SETGR   = $FB40
+WAIT    = $FCA8
+X0      = $06
+Y0      = $07
+COL     = $08
+        .ORG $0300
+START   BIT $C056
+        JSR SETGR
+        LDA #20
+        STA X0
+        STA Y0
+LOOP    LDX #0          ;横
+        JSR PREAD
+        LDX X0
+        CPY #50
+        BCS NOTL
+        DEX
+        BPL SETX
+        INX
+NOTL    CPY #200
+        BCC SETX
+        CPX #39
+        BEQ SETX
+        INX
+SETX    STX X0
+        LDX #1          ;縦
+        JSR PREAD
+        LDX Y0
+        CPY #50
+        BCS NOTU
+        DEX
+        BPL SETY
+        INX
+NOTU    CPY #200
+        BCC SETY
+        CPX #39
+        BEQ SETY
+        INX
+SETY    STX Y0
+        INC COL         ;色を変えながら点を打つ
+        LDA COL
+        LSR A
+        ORA #1
+        JSR SETCOL
+        LDY X0
+        LDA Y0
+        JSR PLOT
+        LDA #$70
+        JSR WAIT
+        LDA $C000
+        CMP #$9B
+        BNE LOOP
+        BIT $C010
+        BIT $C051
+        RTS
+        .END START
+`}];

@@ -110,35 +110,7 @@ DKEOF   = $E8F3
         JMP BYE         ;B006
         JMP XLETC       ;B009
 ; CATALOG と BYE は予約語表に入りきらないので、代入文の前に見分ける
-XLETC   LDY #0
-XCAT1   LDA XCATN,Y
-        BEQ XCAT2
-        CMP (TXTPTR),Y
-        BNE XBYE
-        INY
-        BNE XCAT1
-XCAT2   JSR XSKIP
-        JMP CATLOG
-XBYE    LDY #0
-XBYE1   LDA XBYEN,Y
-        BEQ XBYE2
-        CMP (TXTPTR),Y
-        BNE XLETN
-        INY
-        BNE XBYE1
-XBYE2   JSR XSKIP
-        JMP BYE
-XSKIP   DEY             ;Y 文字進める
-        TYA
-        CLC
-        ADC TXTPTR
-        STA TXTPTR
-        BCC XSKIP1
-        INC TXTPTR+1
-XSKIP1  JMP CHRGET
-XCATN   .BYTE 'CATA',$BC,0 ;LOG は予約語なので 1 バイト
-XBYEN   .BYTE 'BYE',0
-XLETN   JMP LET
+${FW.ext([["'CATA',$BC",'CATLOG'],["'BYE'",'BYE']])}
 CATLOG  LDX #0          ;CATALOG [ドライブ]
         STX FNLEN
         JSR CHRGOT

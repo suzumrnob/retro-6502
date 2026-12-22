@@ -7,6 +7,118 @@ const names=['???'];const mi=OPS6502.map(o=>{if(o.ill)return 0;let i=names.index
 const by=a=>{const r=[];for(let i=0;i<a.length;i+=16)r.push('        .BYTE '+a.slice(i,i+16).join(','));return r.join('\n')};
 const col=k=>by(names.map(n=>n.charCodeAt(k)+128));
 return{
+// カセットの読み書き（Apple 方式）。c.head: 先頭音の長さ, c.sum: 検査用のバイトを付けるか
+tape:c=>String.raw`; XAM から ST の手前までを書く。X = 先頭音の長さ (1 = 0.16 秒)
+TWRITE  LDY #0
+TWH     LDA #${c.head}        ;先頭音の半周期
+        JSR HALF
+        DEY
+        BNE TWH
+        DEX
+        BNE TWH
+        LDA #36         ;同期 200us + 250us
+        JSR HALF
+        LDA #46
+        JSR HALF
+${c.sum?'        LDA #$FF        ;検査用の値\n        STA CHKS\n':''}TWB     LDY #0
+        LDA (XAM),Y
+${c.sum?'        PHA\n        EOR CHKS\n        STA CHKS\n        PLA\n        JSR TWBYTE\n        JSR INCXAM\n        BCC TWB\n        LDA CHKS\n        JSR TWBYTE\n        LDA #46\n        JMP HALF\nTWBYTE':'      '}  STA BYT
+        LDX #8
+TW1     ASL BYT         ;最上位ビットから
+        LDA #45         ;0: 250us x 2
+        BCC TW2
+        LDA #96         ;1: 500us x 2
+TW2     PHA
+        JSR HALF
+        PLA
+        JSR HALF
+        DEX
+        BNE TW1
+${c.sum?'        RTS\n':'        JSR INCXAM\n        BCC TWB\n        LDA #46\n'}HALF    SEC             ;A x 5 サイクル待って反転
+HALF1   SBC #1
+        BNE HALF1
+        BIT TAPOUT
+        RTS
+; XAM から ST の手前まで読む。C=1 なら失敗かキーで中止
+TREAD   LDX #0
+TR1     JSR RHALF
+        BCC TR2
+        LDX #0          ;信号がない。キーが押されたら中止
+        BIT KBDCR
+        BPL TR1
+        LDA KBD
+TRFAIL  SEC
+        RTS
+TR2     CMP #30         ;長い = 先頭音
+        BCC TR3
+        INX
+        BNE TR1
+        DEX
+        BNE TR1
+TR3     CPX #64         ;十分に続いた後の短い音 = 同期
+        LDX #0
+        BCC TR1
+        JSR RHALF
+        BCS TRFAIL
+${c.sum?'        LDA #$FF\n        STA CHKS\nTRBL    JSR TRB\n        BCS TRFAIL\n        LDY #0\n        STA (XAM),Y\n        EOR CHKS\n        STA CHKS\n        JSR INCXAM\n        BCC TRBL\n        JSR TRB         ;最後に検査用のバイト\n        BCS TRFAIL\n        CMP CHKS\n        BNE TRFAIL\n        CLC\n        RTS\n':''}TRB     LDX #8
+TRB1    JSR RHALF
+        BCS TRFAIL
+        STA LEN
+        JSR RHALF
+        BCS TRFAIL
+        ADC LEN         ;1 周期の長さで 0 と 1 を見分ける
+        CMP #52
+        ROL BYT
+        DEX
+        BNE TRB1
+${c.sum?'        LDA BYT\n':'        LDY #0\n        LDA BYT\n        STA (XAM),Y\n        JSR INCXAM\n        BCC TRB\n'}        CLC
+        RTS
+RHALF   LDY #0          ;入力が変わるまでの長さ → A (x14 サイクル)
+RH1     INY
+        BEQ TRFAIL
+        LDA TAPIN
+        CMP CNT
+        BEQ RH1
+        STA CNT
+        TYA
+        CLC
+        RTS
+`,
+// BASIC の代入文の前に寄り道して、予約語表にない文を見分ける。list=[[名前の .BYTE の中身, 処理], ...]
+ext:list=>String.raw`XLETC   LDX #0
+XLE1    LDY #0
+XLE2    LDA XTAB,X
+        BEQ XLE4        ;一致
+        CMP #$FF
+        BEQ XLE6        ;表の終わり
+        CMP (TXTPTR),Y
+        BNE XLE3
+        INX
+        INY
+        BNE XLE2
+XLE3    INX             ;次の名前へ
+        LDA XTAB-1,X
+        BNE XLE3
+        INX
+        INX
+        BNE XLE1
+XLE4    LDA XTAB+2,X    ;処理の番地を積んで、名前の次の文字へ進む
+        PHA
+        LDA XTAB+1,X
+        PHA
+        DEY
+        TYA
+        CLC
+        ADC TXTPTR
+        STA TXTPTR
+        BCC XLE5
+        INC TXTPTR+1
+XLE5    JMP CHRGET
+XLE6    JMP LET
+XTAB
+${list.map(([n,l])=>`        .BYTE ${n},0\n        .WORD ${l}-1`).join('\n')}
+        .BYTE $FF
+`,
 tables:String.raw`; 命令コード → 名前の番号
 MNTAB
 ${by(mi)}

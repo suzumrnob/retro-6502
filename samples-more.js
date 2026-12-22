@@ -317,3 +317,148 @@ SETY    STX Y0
         RTS
         .END START
 `}];
+const BASIC_ATARI=[
+{name:'FAN（色つきの線）',file:'FAN',src:`10 REM COLOR LINES IN GRAPHICS 7
+20 GRAPHICS 7+16
+30 SETCOLOR 0,4,8:SETCOLOR 1,12,10:SETCOLOR 2,8,6
+40 FOR I=0 TO 159 STEP 3
+50 COLOR INT(I/3)-3*INT(I/9)+1
+60 PLOT 80,0:DRAWTO I,95
+70 NEXT
+80 FOR H=0 TO 15:SETCOLOR 0,H,8:SETCOLOR 1,15-H,10
+90 FOR W=1 TO 200:NEXT:NEXT
+100 GRAPHICS 0
+`},
+{name:'SHADES（256 色を見る）',file:'SHADES',src:`10 REM GTIA MODES - PRESS ANY KEY
+20 FOR M=9 TO 11 STEP 2
+30 GRAPHICS M:IF M=9 THEN SETCOLOR 4,9,0
+40 IF M=11 THEN SETCOLOR 4,0,6
+50 FOR I=0 TO 79:COLOR INT(I/5)
+60 PLOT I,0:DRAWTO I,191:NEXT
+70 GET A$:NEXT
+80 GRAPHICS 0
+`},
+{name:'PIANO（音階）',file:'PIANO',src:`10 REM PLAY A TUNE WITH TWO VOICES
+20 FOR I=1 TO 15:READ P,L
+30 SOUND 0,P,10,8:SOUND 1,P*2+1,10,4
+40 FOR W=1 TO L*60:NEXT
+50 SOUND 0,0,0,0:SOUND 1,0,0,0:FOR W=1 TO 10:NEXT
+60 NEXT
+70 DATA 121,2,121,2,81,2,81,2,72,2,72,2,81,4
+80 DATA 91,2,91,2,96,2,96,2,108,2,108,2,121,4,121,1
+`},
+{name:'ROCKET（動く絵とジョイスティック）',file:'ROCKET',src:`10 REM PLAYER GRAPHICS. SET ARROWS TO JOYSTICK
+20 REM Z = SOUND, CTRL-C = STOP
+30 GRAPHICS 0:POKE 752,1:PRINT "MOVE THE ROCKET WITH THE JOYSTICK"
+40 P=96:POKE 54279,P:B=P*256
+50 POKE 559,46:POKE 53277,3:POKE 704,56:POKE 53256,1
+60 FOR I=B+512 TO B+639:POKE I,0:NEXT
+70 X=120:Y=60:DIM S(9):FOR I=0 TO 9:READ S(I):NEXT
+80 DATA 0,16,56,56,124,124,254,214,16,0
+90 FOR I=0 TO 9:POKE B+512+Y+I,S(I):NEXT
+100 S=PEEK(632):POKE 53248,X
+110 IF S=7 OR S=5 OR S=6 THEN X=X+3
+120 IF S=11 OR S=9 OR S=10 THEN X=X-3
+130 IF S=14 OR S=6 OR S=10 THEN Y=Y-1:GOTO 90
+140 IF S=13 OR S=5 OR S=9 THEN Y=Y+1:GOTO 90
+150 IF PEEK(644)=0 THEN SOUND 0,X,8,8:GOTO 100
+160 SOUND 0,0,0,0:GOTO 100
+`},
+{name:'BANNER（大きな文字）',file:'BANNER',src:`10 REM BIG LETTERS BY POKING THE SCREEN
+20 GRAPHICS 2
+30 S=PEEK(88)+256*PEEK(89)
+40 A$="RETRO-6502":B$="ON ATARI 800"
+50 FOR I=1 TO LEN(A$):POKE S+44+I,ASC(MID$(A$,I,1))-32:NEXT
+60 FOR I=1 TO LEN(B$):POKE S+103+I,ASC(MID$(B$,I,1))-32+64:NEXT
+70 FOR H=0 TO 15:SETCOLOR 0,H,10:SETCOLOR 1,H+4-16*INT((H+4)/16),8
+80 FOR W=1 TO 100:NEXT:NEXT
+`}];
+const SAMPLES_ATARI=[
+{name:'ハローワールド',file:'HELLO',src:`; ハローワールド：OS の CIO で文字を出す
+; モニターなら 600R、BASIC なら CALL 1536 で実行
+ICCOM   = $0342
+ICBAL   = $0344
+ICBLL   = $0348
+CIOV    = $E456
+        .ORG $0600
+START   LDX #0          ;0 番 = 画面エディタ
+        LDA #11         ;文字の並びを出す
+        STA ICCOM,X
+        LDA #<MSG
+        STA ICBAL,X
+        LDA #>MSG
+        STA ICBAL+1,X
+        LDA #<END-MSG
+        STA ICBLL,X
+        LDA #0
+        STA ICBLL+1,X
+        JMP CIOV
+MSG     .BYTE $9B,'HELLO, WORLD!  THIS IS AN ATARI.',$9B
+END
+        .END START
+`},
+{name:'虹（走査線ごとに色を変える）',file:'RAINBOW',src:`; 画面の 1 本ごとに背景の色を変えて虹を流す。START (F2) で終わり
+WSYNC   = $D40A         ;書くと次の走査線まで待つ
+VCOUNT  = $D40B         ;いまの走査線 / 2
+COLBK   = $D01A
+COLPF2  = $D018
+CONSOL  = $D01F
+RTCLOK  = $14
+        .ORG $0600
+START   LDA VCOUNT
+        CLC
+        ADC RTCLOK      ;時間でずらす
+        STA WSYNC
+        STA COLPF2
+        ASL A
+        STA COLBK
+        LDA CONSOL
+        CMP #6          ;START キー
+        BNE START
+        RTS
+        .END START
+`},
+{name:'4 つの声で和音',file:'CHORD',src:`; POKEY の 4 つの声で和音を鳴らし、だんだん小さくする
+AUDF1   = $D200
+AUDC1   = $D201
+AUDCTL  = $D208
+SKCTL   = $D20F
+RTCLOK  = $14
+        .ORG $0600
+START   LDA #0
+        STA AUDCTL
+        LDA #3
+        STA SKCTL
+        LDX #6
+SET     TXA
+        LSR A
+        TAY
+        LDA NOTES,Y
+        STA AUDF1,X
+        DEX
+        DEX
+        BPL SET
+        LDY #15         ;大きさ
+FADE    TYA
+        ORA #$A0        ;澄んだ音
+        LDX #6
+VOL     STA AUDC1,X
+        DEX
+        DEX
+        BPL VOL
+        LDA RTCLOK      ;12/60 秒待つ
+        CLC
+        ADC #12
+WAIT    CMP RTCLOK
+        BNE WAIT
+        DEY
+        BPL FADE
+        LDA #0
+        STA AUDC1
+        STA AUDC1+2
+        STA AUDC1+4
+        STA AUDC1+6
+        RTS
+NOTES   .BYTE 121,96,81,60
+        .END START
+`}];

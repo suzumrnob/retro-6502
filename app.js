@@ -29,10 +29,10 @@ $('scr').innerHTML=t.buf.map((r,y)=>y!==t.cy?esc(r.join('')):esc(r.slice(0,t.cx)
 function fitCrt(){if(D.screen)return;const c=$('crt'),s=$('scr');const w=c.clientWidth-30;s.style.fontSize='20px';const pw=s.getBoundingClientRect().width||1;s.style.fontSize=Math.max(8,Math.min(24,20*w/pw)).toFixed(2)+'px'}
 new ResizeObserver(fitCrt).observe($('crt'));if(document.fonts)document.fonts.ready.then(fitCrt);
 // ===== 実行制御 =====
-let running=false,speed='real',lastT=0,tempBp=-1,boot='mon',waiting=null;
+let raf=0,running=false,speed='real',lastT=0,tempBp=-1,boot='mon',waiting=null;
 const bps=new Set();
 const setStatus=s=>{$('st').textContent=s};
-function start(){if(running)return;running=true;lastT=performance.now();setStatus('実行中');updButtons();requestAnimationFrame(frame)}
+function start(){if(running)return;cancelAnimationFrame(raf);running=true;lastT=performance.now();setStatus('実行中');updButtons();raf=requestAnimationFrame(frame)}
 function stop(msg){running=false;tempBp=-1;setStatus(msg||'停止');updButtons();refresh(true)}
 function frame(t){if(!running)return;
 const dt=Math.min(100,t-lastT);lastT=t;
@@ -47,11 +47,11 @@ M.frame(cpu.cycles);
 // 入力待ちになったら、予約してある仕事をする
 playSound(dt);
 if(waiting&&M.ready()){const f=waiting;waiting=null;f()}
-refresh(false);requestAnimationFrame(frame)}
+refresh(false);raf=requestAnimationFrame(frame)}
 function stepOne(){if(running)return;cpu.step();if(cpu.cycles>=M.next)M.event();setStatus('1命令実行: PC=$'+H(cpu.pc,4));refresh(true)}
 function stepOver(){if(running)return;if(mem()[cpu.pc]===0x20){tempBp=(cpu.pc+3)&0xffff;start()}else stepOne()}
 // リセットして、選んだものを起動する。keys を渡すとモニターでそれを打つ
-function reset(keys){running=false;waiting=null;M.reset();cpu.reset();keys=keys!==undefined?keys:D.boots.find(b=>b.id===boot).keys;if(D.bootWait){if(keys)waiting=()=>M.paste(keys)}else M.paste(keys);setStatus('リセット');refresh(true);start()}
+function reset(keys){running=false;cancelAnimationFrame(raf);waiting=null;if(!M.reset())cpu.reset();keys=keys!==undefined?keys:D.boots.find(b=>b.id===boot).keys;if(D.bootWait){if(keys)waiting=()=>M.paste(keys)}else M.paste(keys);setStatus('リセット');refresh(true);start()}
 function setBoot(b){boot=b;$('mode').value=b;document.body.classList.toggle('basic',b==='basic')}
 function updButtons(){$('run').disabled=running;$('stop').disabled=!running;$('step').disabled=running;$('over').disabled=running;
 document.querySelectorAll('.reg input').forEach(e=>e.readOnly=running);$('led-run').classList.toggle('on',running)}

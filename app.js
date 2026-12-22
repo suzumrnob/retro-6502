@@ -6,12 +6,13 @@ const LS={get(k){try{return localStorage.getItem('r6502-'+k)}catch(e){return nul
 // ===== 機種 =====
 const SOON=['PET 2001','Apple II','Atari 800'].filter(n=>!Object.values(MACHINES).some(m=>m.name===n));
 const urlM=new URLSearchParams(location.search).get('m');
+if(MACHINES[urlM])LS.set('machine',urlM);
 let D=MACHINES[urlM]||MACHINES[LS.get('machine')]||MACHINES.apple1,M,cpu;
 const loadJs=f=>new Promise((ok,ng)=>{const e=document.createElement('script');e.src=f+'?v='+(window.R6502_VER||0);e.onload=ok;e.onerror=()=>ng(new Error(f));document.head.appendChild(e)});
 try{for(const f of D.files)await loadJs(f)}catch(e){$('st').textContent='ファイルを読み込めませんでした（'+e.message+'）。ページを再読み込みしてください。';return}
-document.body.classList.add('m-'+D.id);$('hint2').textContent=D.hint;$('mhelp').innerHTML=D.help;$('romnote').textContent=D.romNote;$('romaddr').value=H(D.romBase,4);$('memaddr').value=H(D.memStart||0x300,4);
+document.body.classList.add('m-'+D.id);$('hint2').textContent=D.hint;$('mhelp').innerHTML=D.help;$('romnote').textContent=D.romNote;$('tapehelp').innerHTML=D.tapeHelp;$('tapenote').textContent=D.tapeNote;$('romaddr').value=H(D.romBase,4);$('memaddr').value=H(D.memStart||0x300,4);
 $('speed').options[0].textContent=(D.clock/1e6).toFixed(D.clock>1.5e6?2:0)+' MHz（実機相当）';$('tspeed').hidden=!!D.screen;$('snd').hidden=!D.sound;$('arrows').hidden=!D.joystick;
-function build(){M=D.create({cycles:()=>cpu.cycles});cpu=new CPU6502(M);M.loadRoms();cpu.reset()}
+function build(){M=D.create({cycles:()=>cpu.cycles});cpu=new CPU6502(M);M.cpu=cpu;M.loadRoms();M.reset();cpu.reset()}
 build();
 const mem=()=>M.mem;
 $('machine').innerHTML=Object.values(MACHINES).map(m=>`<option value="${m.id}">${m.name}</option>`).join('')+SOON.map(n=>`<option disabled>${n}（準備中）</option>`).join('');
@@ -234,4 +235,4 @@ const t=db&&await dbGet(PK+'tape');if(t instanceof Uint16Array)T.data=t;T.onchan
 setLang(lang,true);renderBpList();setBoot(D.boots[0].id);updButtons();refresh(true);restore().then(()=>{reset();if(new URLSearchParams(location.search).get('boot')==='basic'&&D.boots[1]&&D.boots[1].id==='basic'){setBoot('basic');reset()}});
 // 自動テストから使う
 window.R6502={get M(){return M},get cpu(){return cpu},saveNow};
-})();
+})().catch(e=>{console.error(e.stack||e);document.getElementById('st').textContent='起動できませんでした。ページを再読み込みしてください（'+e.message+'）'});

@@ -9,7 +9,7 @@ const BASIC_SRC=String.raw`; ===================================================
 ; ============================================================
 ;
 ; --- 機種に依存する番地 ---
-
+XLET    = $B009         ;CATALOG と BYE を見分ける処理（B000 の ROM）
 ;
 ; --- 構成 ---
 LNGERR  = 1
@@ -1860,7 +1860,7 @@ GONE2   SBC #$80        ;" ON ... GOTO AND GOSUB" COME HERE.
         LDA STMDSP,Y
         PHA             ;PUT DISP ADDR ONTO STACK.
         JMP CHRGET
-GLET    JMP LET         ;MUST BE A LET
+GLET    JMP XLET        ;[RETRO-6502] MUST BE A LET
 MORSTS  CMP #':'
         BEQ GONE        ;IF A ":" CONTINUE STATEMENT
 SNERR1  JMP SNERR       ;NEITHER 0 OR ":" SO SYNTAX ERROR

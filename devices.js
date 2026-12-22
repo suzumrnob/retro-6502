@@ -20,7 +20,9 @@ input(t){if(this.rec)this.flush();
 if(!this.playing||t-this.lastRd>this.clock*.5){if(this.pos>=this.data.length)this.pos=0;this.playing=this.data.length>0;this.segT=t}
 this.lastRd=t;
 while(this.playing&&t-this.segT>=this.data[this.pos]){this.segT+=this.data[this.pos];this.level^=1;if(++this.pos>=this.data.length){this.playing=false;this.ended=true;this.segT=Infinity}}
-if(!this.playing&&this.data.length){this.playing=true;if(this.pos>=this.data.length)this.pos=this.data.length;this.segT=Infinity}
+if(!this.playing&&this.data.length){this.playing=true;this.segT=Infinity;this.endT=t}
+// 終わりまで来ても読み続けているなら、2 秒後に先頭から
+if(this.segT===Infinity&&this.playing&&t-this.endT>this.clock*2){this.pos=0;this.segT=t}
 return this.level}
 set(d){this.data=d;this.pos=0;this.playing=false;this.rec=null;this.rev++;this.onchange()}
 rewind(){this.pos=0;this.playing=false}
@@ -82,3 +84,22 @@ else if(c===2)this.w={d:p.d,name:p.name,b:new Uint8Array(65540),n:0};
 else if(c===5){if(v.del(p.name))this.onchange(p.d);else this.st=1}}}
 G.Cassette=Cassette;G.Volume=Volume;G.DiskController=DiskController;G.DRIVES=DRIVES;G.DISKERR=ERRJ;
 })(typeof window!=='undefined'?window:globalThis);
+// ===== 6522 VIA（PET で使用） =====
+class Via{
+constructor(now,out){this.now=now;this.out=out;this.reset()}
+reset(){this.r=new Uint8Array(16);this.ifr=0;this.ier=0;this.t1=0xffff;this.t1s=0;this.t1on=false;this.t2=0xffff;this.t2s=0;this.t2on=false;this.lat1=0;this.lat2=0}
+update(t){if(this.t1on&&t-this.t1s>this.t1){this.ifr|=0x40;if(this.r[11]&0x40){const p=this.lat1+2;let e=this.t1s+this.t1+2;if(t>=e)e+=Math.floor((t-e)/p)*p;this.t1s=e;this.t1=this.lat1;}else this.t1on=false}
+if(this.t2on&&t-this.t2s>this.t2){this.ifr|=0x20;this.t2on=false}}
+get irq(){return(this.ifr&this.ier&0x7f)!==0}
+// 次に割り込みが起きうる時刻
+get next(){let n=Infinity;if(this.t1on&&this.ier&0x40)n=this.t1s+this.t1+1;if(this.t2on&&this.ier&0x20)n=Math.min(n,this.t2s+this.t2+1);return n}
+rd(a){const t=this.now();this.update(t);switch(a){
+case 4:this.ifr&=~0x40;return(this.t1-(t-this.t1s))&255;case 5:return(this.t1-(t-this.t1s))>>8&255;case 6:return this.lat1&255;case 7:return this.lat1>>8;
+case 8:this.ifr&=~0x20;return(this.t2-(t-this.t2s))&255;case 9:return(this.t2-(t-this.t2s))>>8&255;case 13:return this.ifr|(this.irq?0x80:0);case 14:return this.ier|0x80;default:return this.r[a]}}
+wr(a,v){const t=this.now();this.update(t);this.r[a]=v;switch(a){
+case 4:case 6:this.lat1=this.lat1&0xff00|v;break;case 7:this.lat1=this.lat1&255|v<<8;this.ifr&=~0x40;break;
+case 5:this.lat1=this.lat1&255|v<<8;this.t1=this.lat1;this.t1s=t;this.t1on=true;this.ifr&=~0x40;break;
+case 8:this.lat2=v;break;case 9:this.t2=this.lat2|v<<8;this.t2s=t;this.t2on=true;this.ifr&=~0x20;break;
+case 13:this.ifr&=~v;break;case 14:this.ier=v&0x80?this.ier|(v&0x7f):this.ier&~v;break}
+if(this.out)this.out(a,v)}}
+globalThis.Via=Via;

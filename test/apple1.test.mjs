@@ -1,5 +1,5 @@
 // Apple I ・モニター・BASIC・カセット・ディスクの通しテスト：node test/apple1.test.mjs
-import {load,boot,get} from './harness.mjs';load();
+import {boot,get} from './harness.mjs';
 let bad=0;const ok=(n,c,x)=>{console.log((c?'ok   ':'FAIL ')+n);if(!c){bad++;if(x!==undefined)console.log(JSON.stringify(x))}};
 const has=(n,s,...w)=>ok(n,w.every(x=>s.includes(x)),s);
 let m=boot();m.run();ok('起動で \\ が出る',m.take()==='\\\n');

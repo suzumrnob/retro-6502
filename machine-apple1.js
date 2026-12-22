@@ -281,6 +281,11 @@ basic:{cold:'D400R\r49152\r\r',txttab:0x401},
 run:a=>({boot:'mon',keys:Asm6502.hex(a,4)+'R\r'}),
 files:['basic-apple1.js'],romBase:0xff00,firmware:APPLE1_SRC,
 samples:()=>SAMPLES_APPLE1,basicSamples:()=>BASIC_APPLE1,
+tapeHelp:`<table>
+<tr><td>BASIC</td><td>SAVE で書く。NEW のあと LOAD で読む（名前は付けません）</td></tr>
+<tr><td>モニター</td><td>C100R と打つと「*」が出ます。続けて 300.3FFW で書く、300.3FFR で読む。終わると「\\」が出てモニターに戻ります。読めないと「E」が出ます</td></tr>
+<tr><td>中止</td><td>信号を待っているときに何かキーを押す</td></tr>
+</table>`,tapeNote:'信号は Apple I のカセットインターフェース（ACI）と同じ方式です。約 800Hz の先頭音のあと、0 を 2000Hz、1 を 1000Hz の 1 周期で表します。',
 hint:'モニターは「300.30F」のように打ちます（一覧は「?」）。BASIC は上のメニューで選ぶか、モニターで「D400R」。Backspace は実機と同じく「_」と表示されます。貼り付けもできます。',
 romNote:'お手持ちの Woz Monitor（256 バイト）を FF00 に置いて使うこともできます。このサイトに原本は含まれていません。FF00 だけを差し替えた場合も、BASIC・カセット・ディスクはそのまま使えます（/ や L S K などの追加命令は内蔵モニターだけの機能です）。',
 help:`<h3>はじめに</h3>

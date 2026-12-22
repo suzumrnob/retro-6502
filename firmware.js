@@ -323,7 +323,7 @@ PRNG3   LDA XAM
         JMP PRNG1
 PRNGX   LDA #0
         STA MODE
-        BEQ ITEM
+        JMP ITEM
 ;--- 命令文字 ---
 COMND   STY YSAV
         LDX #CMDEND-CMDCH-1
@@ -532,9 +532,11 @@ STP3    LDA XQT,X
         BNE *+5
         JMP XBRK
         CMP #$20
-        BEQ XJSR
+        BNE *+5
+        JMP XJSR
         CMP #$4C
-        BEQ XJMP
+        BNE *+5
+        JMP XJMP
         CMP #$60
         BNE *+5
         JMP XRTS
@@ -542,7 +544,8 @@ STP3    LDA XQT,X
         BNE *+5
         JMP XRTI
         CMP #$6C
-        BEQ XJMPI
+        BNE *+5
+        JMP XJMPI
         LDY LEN         ;命令を写す
 STP4    DEY
         LDA (SPC),Y

@@ -151,13 +151,9 @@ kbd{font:600 13px "IBM Plex Mono",monospace;background:var(--pan2);border:1px so
 <div class="bar" style="margin-top:10px"><button id="trew">巻き戻し</button><button id="tclr">テープを消す</button><button id="twav">WAV で保存</button><label class="bar"><span>録音した音を読み込む</span><input type="file" id="tin" accept="audio/*,.wav"></label></div>
 <p id="tmsg" class="hint" role="status"></p>
 <p class="hint">録音と再生のボタンはありません。プログラムが書き始めると自動で録音してテープの最後に足し、読み始めると今の位置から自動で再生します。最後まで行くと、次は先頭から読みます。</p>
-<p class="hint">信号は Apple I のカセットインターフェース（ACI）と同じ方式です。約 800Hz の先頭音のあと、0 を 2000Hz、1 を 1000Hz の 1 周期で表します。実際の時間がかかるので、急ぐときは速度を「最高速」にしてください。</p>
+<p class="hint"><span id="tapenote"></span>実際の時間がかかるので、急ぐときは速度を「最高速」にしてください。</p>
 <h3>使い方</h3>
-<div class="help" id="tapehelp"><table>
-<tr><td>BASIC</td><td>SAVE で書く。NEW のあと LOAD で読む（名前は付けません）</td></tr>
-<tr><td>モニター</td><td>C100R と打つと「*」が出ます。続けて 300.3FFW で書く、300.3FFR で読む。終わると「\」が出てモニターに戻ります。読めないと「E」が出ます</td></tr>
-<tr><td>中止</td><td>信号を待っているときに何かキーを押す</td></tr>
-</table></div>
+<div class="help" id="tapehelp"></div>
 </div>
 <div class="pane" id="p-rom" hidden>
 <p>いまのモニター ROM：<b id="romname"></b></p>
@@ -260,7 +256,9 @@ kbd{font:600 13px "IBM Plex Mono",monospace;background:var(--pan2);border:1px so
 <script src="devices.js?v=2"></script>
 <script src="machines.js?v=2"></script>
 <script src="samples.js?v=2"></script>
+<script src="samples-more.js?v=2"></script>
 <script src="machine-apple1.js?v=2"></script>
+<script src="machine-pet.js?v=2"></script>
 <script src="firmware.js?v=2"></script>
 <script src="basictool.js?v=2"></script>
 <script src="app.js?v=2"></script>

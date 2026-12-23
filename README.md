@@ -54,4 +54,8 @@
 
 retro-6502 のコードの多くは、AI（Claude）が著者の指示を受けて書いたものです。
 
+retro-6502 自身のコードは [MIT License](LICENSE) です（Copyright (c) 2026 suzumrnob）。使う、直す、配る、売るなど自由にできます。条件は、この表示を残すことだけです。
+
+次の部品には、それぞれの条件があり、上の MIT License の対象ではありません。
+
 `basic-*.js` の BASIC は Copyright (c) Microsoft Corporation、[MIT License](LICENSES/BASIC-M6502.txt) です。`os-atari.js` の AltirraOS は Copyright (C) 2008-2018 Avery Lee（[配布条件](LICENSES/AltirraOS.txt)）、`fonts.js` の ASCII 文字は Daniel Hepper 氏の font8x8（パブリックドメイン）です。Apple・Commodore・Atari・Microsoft の各社とは関係ありません。

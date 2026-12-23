@@ -52,7 +52,7 @@
 
 ## ライセンス
 
-retro-6502 のコードの多くは、AI（Claude）が著者の指示を受けて書いたものです。
+retro-6502 のコードの多くは、AI（Claude Opus 5.6）が著者の指示を受けて書いたものです。
 
 retro-6502 自身のコードは [MIT License](LICENSE) です（Copyright (c) 2026 suzumrnob）。使う、直す、配る、売るなど自由にできます。条件は、この表示を残すことだけです。
 
